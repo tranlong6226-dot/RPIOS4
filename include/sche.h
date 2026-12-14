@@ -56,10 +56,11 @@
     extern void switch_to(struct task_struct *next);
     extern void cpu_switch_to(struct task_struct *prev, struct task_struct *next);
     extern void schedule_tail(void);
+    extern void exit_process(void);
 
     #define INIT_TASK \
-        { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
-        0, 0, 1, 0 \
-        }
+    { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
+      0, 0, 1, 0, 0, PF_KTHREAD \
+    }
 
     #endif

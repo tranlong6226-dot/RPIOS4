@@ -1,6 +1,6 @@
 SECTIONS
 {
-    . = 0x80000;
+    . = 0xffff000000080000;
     .text.boot : { *(.text.boot) }
     .text : { *(.text) }
     .rodata : { *(.rodata) }
@@ -9,4 +9,8 @@ SECTIONS
     bss_begin = .;
     .bss : { *(.bss*) }
     bss_end = .;
+
+    . = ALIGN(0x00001000);
+    pg_dir = .;
+    .data.pgd : { . += (6 * (1 << 12)); }
 }

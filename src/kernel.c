@@ -8,6 +8,15 @@
 #include "fork.h"
 #include "sys.h"
 
+
+
+typedef struct __attribute__((packed)) {
+    unsigned char a;
+    unsigned char b;
+    unsigned char c;
+    unsigned int  d;
+} align_check_t;
+
 u32 get_el();
 
 void putc(void *p, char c) {
@@ -68,9 +77,14 @@ void kernel_process() {
 }
 
 void kernel_main() {
+    // uart_init();
+    // init_printf(0, putc);
+    // printf("\nRaspberry PI Bare Metal OS Initializing...\n");
+
+
     uart_init();
     init_printf(0, putc);
-    printf("\nRaspberry PI Bare Metal OS Initializing...\n");
+    printf("\n=== STAGE 1: MMU KERNEL TEST ===\n");
 
 #if RPI_VERSION == 3
     printf("\tBoard: Raspberry PI 3\n");
@@ -80,20 +94,35 @@ void kernel_main() {
     printf("\tBoard: Raspberry PI 4\n");
 #endif
 
-    printf("\nException Level: %d\n", get_el());
+    // printf("\nException Level: %d\n", get_el());
 
-    irq_init_vectors();
-    timer_init();
-    enable_interrupt_controller();
-    irq_enable();
+    // irq_init_vectors();
+    // timer_init();
+    // enable_interrupt_controller();
+    // irq_enable();
 
-    int res = copy_process(PF_KTHREAD, (unsigned long)&kernel_process, 0, 0);
-    if (res < 0) {
-        printf("error while starting kernel process\n");
-        return;
+    // int res = copy_process(PF_KTHREAD, (unsigned long)&kernel_process, 0, 0);
+    // if (res < 0) {
+    //     printf("error while starting kernel process\n");
+    //     return;
+    // }
+
+
+    printf("Current EL: %d\n", get_el());
+    printf("kernel_main addr: 0x%lx\n", (unsigned long)&kernel_main);
+
+    // Test 3: Unaligned access (chi chay duoc khi MMU thuc su ON)
+    unsigned char raw[7] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70};
+    align_check_t ac;
+    unsigned char *dst = (unsigned char *)&ac;
+    for (int i = 0; i < 7; i++) {
+        dst[i] = raw[i];
     }
+    printf("Packed struct test: a=%x b=%x c=%x d=%x\n", ac.a, ac.b, ac.c, ac.d);
+    printf("STAGE 1 PASSED!\n");
+    
 
     while (1) {
-        schedule();
+      //  schedule();
     }
 }
