@@ -6,6 +6,9 @@
 #include "utils.h"
 #include "sche.h"
 #include "fork.h"
+#include "sys.h"
+
+u32 get_el();
 
 void putc(void *p, char c) {
     if (c == '\n') {
@@ -15,21 +18,59 @@ void putc(void *p, char c) {
     uart_send(c);
 }
 
-void process(char *array) {
+void user_process1(char *array) {
+    char buf[2] = {0};
     while (1) {
         for (int i = 0; i < 5; i++) {
-            uart_send(array[i]);
+            buf[0] = array[i];
+            call_sys_write(buf);
             delay(100000);
         }
     }
 }
 
-u32 get_el();
+void user_process() {
+    char buf[30] = {0};
+    tfp_sprintf(buf, "User process started\n");
+    call_sys_write(buf);
+
+    unsigned long stack = call_sys_malloc();
+    if ((long)stack < 0) {
+        printf("Error while allocating stack for process 1\n");
+        return;
+    }
+    int err = call_sys_clone((unsigned long)&user_process1, (unsigned long)"12345", stack);
+    if (err < 0) {
+        printf("Error while cloning process 1\n");
+        return;
+    }
+
+    stack = call_sys_malloc();
+    if ((long)stack < 0) {
+        printf("Error while allocating stack for process 2\n");
+        return;
+    }
+    err = call_sys_clone((unsigned long)&user_process1, (unsigned long)"abcde", stack);
+    if (err < 0) {
+        printf("Error while cloning process 2\n");
+        return;
+    }
+
+    call_sys_exit();
+}
+
+void kernel_process() {
+    printf("Kernel process started. EL %d\n", get_el());
+    int err = move_to_user_mode((unsigned long)&user_process);
+    if (err < 0) {
+        printf("Error while moving process to user mode\n");
+    }
+}
 
 void kernel_main() {
     uart_init();
     init_printf(0, putc);
-    printf("\nRasperry PI Bare Metal OS Initializing...\n");
+    printf("\nRaspberry PI Bare Metal OS Initializing...\n");
 
 #if RPI_VERSION == 3
     printf("\tBoard: Raspberry PI 3\n");
@@ -44,21 +85,15 @@ void kernel_main() {
     irq_init_vectors();
     timer_init();
     enable_interrupt_controller();
-    irq_enable();  
+    irq_enable();
 
-    int res = copy_process((unsigned long)&process, (unsigned long)"12345");
-    if (res != 0) {
-        printf("error while starting process 1\n");
+    int res = copy_process(PF_KTHREAD, (unsigned long)&kernel_process, 0, 0);
+    if (res < 0) {
+        printf("error while starting kernel process\n");
         return;
     }
 
-    res = copy_process((unsigned long)&process, (unsigned long)"abcde");
-    if (res != 0) {
-        printf("error while starting process 2\n");
-        return;
-    }
-
-    while(1) {
-       schedule();
+    while (1) {
+        schedule();
     }
 }

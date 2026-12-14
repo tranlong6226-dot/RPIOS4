@@ -21,5 +21,14 @@
 #define FIQ_INVALID_EL0_32		14 
 #define ERROR_INVALID_EL0_32	15 
 
+
+#define SYNC_ERROR          16
+#define SYSCALL_ERROR       17
+
+#define S_X0                0
 //stack frame size
-#define S_FRAME_SIZE			256
+#define S_FRAME_SIZE			272
+
+#ifndef __ASSEMBLER__
+void ret_from_fork(void);
+#endif
