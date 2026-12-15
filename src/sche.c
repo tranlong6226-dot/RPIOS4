@@ -55,6 +55,7 @@ void switch_to(struct task_struct *next) {
         return;
     struct task_struct *prev = current;
     current = next;
+    set_pgd(next->mm.pgd);
     cpu_switch_to(prev, next);
 }
 
@@ -80,9 +81,6 @@ void exit_process(void) {
             task[i]->state = TASK_ZOMBIE;
             break;
         }
-    }
-    if (current->stack) {
-        free_page(current->stack);
     }
     preempt_enable();
     schedule();

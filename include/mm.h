@@ -1,5 +1,7 @@
 #pragma once
 
+
+
 #define VA_START            0xffff000000000000
 
 #define PHYS_MEMORY_SIZE    0x100000000
@@ -28,8 +30,20 @@
 
 #ifndef __ASSEMBLER__
 
+struct task_struct;
+
 unsigned long get_free_page();
 void free_page(unsigned long p);
 void memzero(unsigned long src, unsigned long n);
+void *memcpy(void *dst, const void *src, unsigned long n);
+void *memset(void *dst, int c, unsigned long n);
+void set_pgd(unsigned long pgd);
+
+unsigned long allocate_kernel_page();
+unsigned long allocate_user_page(struct task_struct *task, unsigned long va);
+void map_page(struct task_struct *task, unsigned long va, unsigned long page);
+int do_mem_abort(unsigned long addr, unsigned long esr);
+
+
 
 #endif
