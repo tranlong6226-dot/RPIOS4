@@ -8,6 +8,7 @@
 #include "fork.h"
 #include "sys.h"
 #include "user.h"
+#include "ramfs.h"
 
 
 
@@ -58,6 +59,7 @@ void kernel_main() {
 
     irq_init_vectors();
     timer_init();
+    ramfs_init(); 
     enable_interrupt_controller();
     irq_enable();
 

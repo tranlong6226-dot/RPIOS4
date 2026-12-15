@@ -135,7 +135,6 @@ int do_mem_abort(unsigned long addr, unsigned long esr)
         }
         unsigned long aligned_va = addr & PAGE_MASK;
         map_page(current, aligned_va, page);
-        printf("[Page Fault] Mapped VA 0x%lx -> PA 0x%lx\n", aligned_va, page);
         return 0;
     }
     return -1;
@@ -155,6 +154,20 @@ int copy_virt_memory(struct task_struct *dst)
     return 0;
 }
 
+
+void print_mem_info(void) {
+    int used = 0;
+    for (int i = 0; i < PAGING_PAGES; i++) {
+        if (mem_map[i]) {
+            used++;
+        }
+    }
+    int free_pages = PAGING_PAGES - used;
+    printf("Memory Usage:\n");
+    printf("  Total pages : %d (%d KB)\n", PAGING_PAGES, (PAGING_PAGES * PAGE_SIZE) / 1024);
+    printf("  Used pages  : %d (%d KB)\n", used, (used * PAGE_SIZE) / 1024);
+    printf("  Free pages  : %d (%d KB)\n", free_pages, (free_pages * PAGE_SIZE) / 1024);
+}
 
 
 

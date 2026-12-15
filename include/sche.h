@@ -73,6 +73,8 @@
     extern void schedule_tail(void);
     extern void exit_process(void);
 
+    void print_task_info(void);
+
     #define INIT_TASK \
     { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
        0, 0, 1, 0, PF_KTHREAD, \

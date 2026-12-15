@@ -18,8 +18,50 @@ call_sys_exit:
     svc #0
     ret
 
-.globl call_sys_print_mem
-call_sys_print_mem:
-    mov w8, #SYS_PRINT_MEM_NUMBER
+.globl call_sys_getc
+call_sys_getc:
+    mov w8, #SYS_GETC_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_ps
+call_sys_ps:
+    mov w8, #SYS_PS_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_mem
+call_sys_mem:
+    mov w8, #SYS_MEM_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_fs_ls
+call_sys_fs_ls:
+    mov w8, #SYS_FS_LS_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_fs_create
+call_sys_fs_create:
+    mov w8, #SYS_FS_CREATE_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_fs_read
+call_sys_fs_read:
+    mov w8, #SYS_FS_READ_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_fs_write
+call_sys_fs_write:
+    mov w8, #SYS_FS_WRITE_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_fs_delete
+call_sys_fs_delete:
+    mov w8, #SYS_FS_DELETE_NUMBER
     svc #0
     ret

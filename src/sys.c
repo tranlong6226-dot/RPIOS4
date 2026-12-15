@@ -3,21 +3,63 @@
 #include "utils.h"
 #include "sche.h"
 #include "mm.h"
+#include "mini_uart.h"
+#include "ramfs.h"
 
 void sys_write(char *buf) {
     printf(buf);
 }
 
-int sys_fork() {
+int sys_fork(void) {
     return copy_process(0, 0, 0, 0);
 }
 
-void sys_exit() {
+void sys_exit(void) {
     exit_process();
 }
 
-void sys_print_mem(char *label, unsigned long addr, int val) {
-    printf("%s -> VA: 0x%lx | Value: %d\n", label, addr, val);
+char sys_getc(void) {
+    return uart_recv();
 }
 
-void *const sys_call_table[] = {sys_write, sys_fork, sys_exit, sys_print_mem};
+void sys_ps(void) {
+    print_task_info();
+}
+
+void sys_mem(void) {
+    print_mem_info();
+}
+
+void sys_fs_ls(void) {
+    ramfs_ls();
+}
+
+int sys_fs_create(const char *name) {
+    return ramfs_create(name);
+}
+
+int sys_fs_read(const char *name, char *buf, int max_len) {
+    return ramfs_read(name, buf, max_len);
+}
+
+int sys_fs_write(const char *name, const char *buf, int len) {
+    return ramfs_write(name, buf, len);
+}
+
+int sys_fs_delete(const char *name) {
+    return ramfs_delete(name);
+}
+
+void *const sys_call_table[] = {
+    sys_write,
+    sys_fork,
+    sys_exit,
+    sys_getc,
+    sys_ps,
+    sys_mem,
+    sys_fs_ls,
+    sys_fs_create,
+    sys_fs_read,
+    sys_fs_write,
+    sys_fs_delete
+};

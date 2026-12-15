@@ -1,22 +1,43 @@
 #pragma once
 
-#define __NR_syscalls           4
+#define __NR_syscalls           11
 
 #define SYS_WRITE_NUMBER        0
 #define SYS_FORK_NUMBER         1
 #define SYS_EXIT_NUMBER         2
-#define SYS_PRINT_MEM_NUMBER    3
+#define SYS_GETC_NUMBER         3
+#define SYS_PS_NUMBER           4
+#define SYS_MEM_NUMBER          5
+#define SYS_FS_LS_NUMBER        6
+#define SYS_FS_CREATE_NUMBER    7
+#define SYS_FS_READ_NUMBER      8
+#define SYS_FS_WRITE_NUMBER     9
+#define SYS_FS_DELETE_NUMBER    10
 
 #ifndef __ASSEMBLER__
 
 void sys_write(char *buf);
 int sys_fork(void);
 void sys_exit(void);
-void sys_print_mem(char *label, unsigned long addr, int val);
+char sys_getc(void);
+void sys_ps(void);
+void sys_mem(void);
+void sys_fs_ls(void);
+int sys_fs_create(const char *name);
+int sys_fs_read(const char *name, char *buf, int max_len);
+int sys_fs_write(const char *name, const char *buf, int len);
+int sys_fs_delete(const char *name);
 
 void call_sys_write(char *buf);
 int call_sys_fork(void);
 void call_sys_exit(void);
-void call_sys_print_mem(char *label, unsigned long addr, int val);
+char call_sys_getc(void);
+void call_sys_ps(void);
+void call_sys_mem(void);
+void call_sys_fs_ls(void);
+int call_sys_fs_create(const char *name);
+int call_sys_fs_read(const char *name, char *buf, int max_len);
+int call_sys_fs_write(const char *name, const char *buf, int len);
+int call_sys_fs_delete(const char *name);
 
 #endif

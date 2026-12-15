@@ -95,3 +95,15 @@ void exit_process() {
     preempt_enable();
     schedule();
 }
+
+void print_task_info(void) {
+    printf("PID | STATE   | COUNTER | PRIO | USER_PAGES\n");
+    printf("----+---------+---------+------+-----------\n");
+    for (int i = 0; i < NR_TASKS; i++) {
+        if (task[i] == 0) continue;
+        const char *st = (task[i]->state == TASK_RUNNING) ? "RUNNING" : "ZOMBIE ";
+        printf(" %d  | %s |    %d    |  %d   |     %d\n",
+               i, st, (int)task[i]->counter, (int)task[i]->priority,
+               task[i]->mm.user_pages_count);
+    }
+}
