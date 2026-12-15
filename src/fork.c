@@ -26,6 +26,10 @@ int copy_process(unsigned long clone_flags, unsigned long fn, unsigned long arg,
         childregs->regs[0] = 0;
         // childregs->sp = stack + PAGE_SIZE;
         // p->stack = stack;
+        if (copy_virt_memory(p) < 0) {
+            preempt_enable();
+            return -1;
+        }
     }
 
     p->flags = clone_flags;

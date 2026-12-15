@@ -8,25 +8,12 @@ void sys_write(char *buf) {
     printf(buf);
 }
 
-int sys_clone(unsigned long stack) {
-    return copy_process(0, 0, 0, stack);
+int sys_fork() {
+    return copy_process(0, 0, 0, 0);
 }
 
-unsigned long sys_malloc(void) {
-    unsigned long addr = get_free_page();
-    if (!addr) {
-        return -1;
-    }
-    return addr;
-}
-
-void sys_exit(void) {
+void sys_exit() {
     exit_process();
 }
 
-void * const sys_call_table[] = {
-    sys_write,
-    sys_malloc,
-    sys_clone,
-    sys_exit
-};
+void *const sys_call_table[] = {sys_write, sys_fork, sys_exit};

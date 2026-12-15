@@ -108,6 +108,20 @@ int do_mem_abort(unsigned long addr, unsigned long esr)
 }
 
 
+int copy_virt_memory(struct task_struct *dst)
+{
+    struct task_struct *src = current;
+    for (int i = 0; i < src->mm.user_pages_count; i++) {
+        unsigned long kernel_va = allocate_user_page(dst, src->mm.user_pages[i].virt_addr);
+        if (kernel_va == 0) {
+            return -1;
+        }
+        memcpy((void *)kernel_va, (void *)(src->mm.user_pages[i].phys_addr + VA_START), PAGE_SIZE);
+    }
+    return 0;
+}
+
+
 
 
 void *memcpy(void *dst, const void *src, unsigned long n) {

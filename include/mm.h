@@ -43,6 +43,7 @@ unsigned long allocate_kernel_page();
 unsigned long allocate_user_page(struct task_struct *task, unsigned long va);
 void map_page(struct task_struct *task, unsigned long va, unsigned long page);
 int do_mem_abort(unsigned long addr, unsigned long esr);
+int copy_virt_memory(struct task_struct *dst);
 
 
 
