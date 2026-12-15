@@ -16,4 +16,8 @@ void sys_exit() {
     exit_process();
 }
 
-void *const sys_call_table[] = {sys_write, sys_fork, sys_exit};
+void sys_print_mem(char *label, unsigned long addr, int val) {
+    printf("%s -> VA: 0x%lx | Value: %d\n", label, addr, val);
+}
+
+void *const sys_call_table[] = {sys_write, sys_fork, sys_exit, sys_print_mem};

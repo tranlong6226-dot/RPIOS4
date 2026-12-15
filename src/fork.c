@@ -24,8 +24,6 @@ int copy_process(unsigned long clone_flags, unsigned long fn, unsigned long arg,
         struct pt_regs *cur_regs = task_pt_regs(current);
         *childregs = *cur_regs;
         childregs->regs[0] = 0;
-        // childregs->sp = stack + PAGE_SIZE;
-        // p->stack = stack;
         if (copy_virt_memory(p) < 0) {
             preempt_enable();
             return -1;

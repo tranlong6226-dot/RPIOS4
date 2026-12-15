@@ -1,6 +1,7 @@
 #include "mm.h"
 #include "mmu.h"
 #include "sche.h"
+#include "printf.h"
 
 
 static unsigned short mem_map[PAGING_PAGES] = {0,};
@@ -18,7 +19,18 @@ unsigned long get_free_page()
     return 0;
 }
 
-void free_page(unsigned long p) {
+// void free_page(unsigned long p) {
+//     mem_map[(p - LOW_MEMORY) / PAGE_SIZE] = 0;
+// }
+
+void free_page(unsigned long p)
+{
+    if (p >= VA_START) {
+        p -= VA_START;
+    }
+    if (p < LOW_MEMORY || p >= HIGH_MEMORY) {
+        return;
+    }
     mem_map[(p - LOW_MEMORY) / PAGE_SIZE] = 0;
 }
 
@@ -93,15 +105,37 @@ void map_page(struct task_struct *task, unsigned long va, unsigned long page)
     task->mm.user_pages[task->mm.user_pages_count++] = p;
 }
 
+// int do_mem_abort(unsigned long addr, unsigned long esr)
+// {
+//     unsigned long dfs = (esr & 0b111111);
+//     if ((dfs & 0b111100) == 0b100) {
+//         unsigned long page = get_free_page();
+//         if (page == 0) {
+//             return -1;
+//         }
+//         map_page(current, addr & PAGE_MASK, page);
+//         return 0;
+//     }
+//     return -1;
+// }
+
 int do_mem_abort(unsigned long addr, unsigned long esr)
 {
+    // Chan tuyet doi EL0 truy cap vung dia chi cao cua Kernel
+    if (addr >= VA_START) {
+        printf("[SECURITY] EL0 tried to access Kernel VA: 0x%lx!\n", addr);
+        return -1;
+    }
+
     unsigned long dfs = (esr & 0b111111);
-    if ((dfs & 0b111100) == 0b100) {
+    if ((dfs & 0b111100) == 0b000100) {
         unsigned long page = get_free_page();
         if (page == 0) {
             return -1;
         }
-        map_page(current, addr & PAGE_MASK, page);
+        unsigned long aligned_va = addr & PAGE_MASK;
+        map_page(current, aligned_va, page);
+        printf("[Page Fault] Mapped VA 0x%lx -> PA 0x%lx\n", aligned_va, page);
         return 0;
     }
     return -1;

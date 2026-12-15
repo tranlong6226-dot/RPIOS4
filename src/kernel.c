@@ -31,47 +31,6 @@ void putc(void *p, char c) {
     uart_send(c);
 }
 
-// void user_process1(char *array) {
-//     char buf[2] = {0};
-//     while (1) {
-//         for (int i = 0; i < 5; i++) {
-//             buf[0] = array[i];
-//             call_sys_write(buf);
-//             delay(100000);
-//         }
-//     }
-// }
-
-// void user_process() {
-//     char buf[30] = {0};
-//     tfp_sprintf(buf, "User process started\n");
-//     call_sys_write(buf);
-
-//     unsigned long stack = call_sys_malloc();
-//     if ((long)stack < 0) {
-//         printf("Error while allocating stack for process 1\n");
-//         return;
-//     }
-//     int err = call_sys_clone((unsigned long)&user_process1, (unsigned long)"12345", stack);
-//     if (err < 0) {
-//         printf("Error while cloning process 1\n");
-//         return;
-//     }
-
-//     stack = call_sys_malloc();
-//     if ((long)stack < 0) {
-//         printf("Error while allocating stack for process 2\n");
-//         return;
-//     }
-//     err = call_sys_clone((unsigned long)&user_process1, (unsigned long)"abcde", stack);
-//     if (err < 0) {
-//         printf("Error while cloning process 2\n");
-//         return;
-//     }
-
-//     call_sys_exit();
-// }
-
 void kernel_process() {
     printf("Kernel process started. EL %d\n", get_el());
     unsigned long begin = (unsigned long)&user_begin;

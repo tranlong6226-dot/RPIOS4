@@ -17,3 +17,9 @@ call_sys_exit:
     mov w8, #SYS_EXIT_NUMBER
     svc #0
     ret
+
+.globl call_sys_print_mem
+call_sys_print_mem:
+    mov w8, #SYS_PRINT_MEM_NUMBER
+    svc #0
+    ret

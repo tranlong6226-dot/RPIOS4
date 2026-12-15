@@ -74,7 +74,7 @@ void timer_tick(void) {
     irq_disable();
 }
 
-void exit_process(void) {
+void exit_process() {
     preempt_disable();
     for (int i = 0; i < NR_TASKS; i++) {
         if (task[i] == current) {
@@ -82,6 +82,16 @@ void exit_process(void) {
             break;
         }
     }
+    for (int i = 0; i < current->mm.user_pages_count; i++) {
+        free_page(current->mm.user_pages[i].phys_addr);
+    }
+    for (int i = 0; i < current->mm.kernel_pages_count; i++) {
+        free_page(current->mm.kernel_pages[i]);
+    }
+    current->mm.user_pages_count = 0;
+    current->mm.kernel_pages_count = 0;
+    current->mm.pgd = 0;
+
     preempt_enable();
     schedule();
 }
