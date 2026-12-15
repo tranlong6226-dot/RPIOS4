@@ -107,3 +107,31 @@ void print_task_info(void) {
                task[i]->mm.user_pages_count);
     }
 }
+
+int kill_process(int pid) {
+    // Bảo vệ PID 0 (kernel idle) và PID 1 (Mini Shell)
+    if (pid <= 1 || pid >= NR_TASKS) {
+        return -1;
+    }
+
+    preempt_disable();
+    struct task_struct *p = task[pid];
+    if (p == 0 || p->state == TASK_ZOMBIE) {
+        preempt_enable();
+        return -1;
+    }
+
+    p->state = TASK_ZOMBIE;
+    // Giải phóng các trang RAM của tiến trình bị kill
+    for (int i = 0; i < p->mm.kernel_pages_count; i++) {
+        free_page(p->mm.kernel_pages[i]);
+    }
+    p->mm.kernel_pages_count = 0;
+    for (int i = 0; i < p->mm.user_pages_count; i++) {
+        free_page(p->mm.user_pages[i].phys_addr);
+    }
+    p->mm.user_pages_count = 0;
+
+    preempt_enable();
+    return 0;
+}

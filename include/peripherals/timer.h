@@ -14,3 +14,5 @@ struct timer_regs {
 };
 
 #define REGS_TIMER ((struct timer_regs *)(PBASE + 0x00003000))
+
+unsigned long timer_get_uptime_ms(void);

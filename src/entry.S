@@ -178,16 +178,21 @@ el0_svc:
 	b	ret_from_syscall
 
 el0_da:
-    bl      irq_enable
-    mrs     x0, far_el1
-    mrs     x1, esr_el1
-    bl      do_mem_abort
-    cmp     x0, 0
-    b.eq    1f
-    handle_invalid_entry 0, DATA_ABORT_ERROR
+	bl	irq_enable
+	mrs	x0, far_el1
+	mrs	x1, esr_el1
+	bl	do_mem_abort
+	cmp	x0, 0
+	beq	1f
+	mov	x0, #DATA_ABORT_ERROR
+	mrs	x1, esr_el1
+	mrs	x2, elr_el1
+	bl	show_invalid_entry_message
+	bl	exit_process
+	b	err_hang
 1:
-    bl      irq_disable
-    kernel_exit 0
+	bl	irq_disable
+	kernel_exit 0
 
 
 ni_sys:

@@ -46,7 +46,6 @@ void kernel_process() {
 void kernel_main() {
     uart_init();
     init_printf(0, putc);
-    printf("\n=== STAGE 2: EL0 + VIRTUAL MEMORY + PAGE FAULT ===\n");
 
 #if RPI_VERSION == 3
     printf("\tBoard: Raspberry PI 3\n");
@@ -54,8 +53,7 @@ void kernel_main() {
     printf("\tBoard: Raspberry PI 4\n");
 #endif
 
-    printf("Current EL: %d\n", get_el());
-    printf("kernel_main addr: 0x%lx\n", (unsigned long)&kernel_main);
+ 
 
     irq_init_vectors();
     timer_init();

@@ -75,6 +75,8 @@
 
     void print_task_info(void);
 
+    int kill_process(int pid);
+
     #define INIT_TASK \
     { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
        0, 0, 1, 0, PF_KTHREAD, \

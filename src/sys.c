@@ -5,6 +5,7 @@
 #include "mm.h"
 #include "mini_uart.h"
 #include "ramfs.h"
+#include "timer.h"
 
 void sys_write(char *buf) {
     printf(buf);
@@ -50,6 +51,14 @@ int sys_fs_delete(const char *name) {
     return ramfs_delete(name);
 }
 
+int sys_kill(int pid) {
+    return kill_process(pid);
+}
+
+unsigned long sys_uptime(void) {
+    return timer_get_uptime_ms();
+}
+
 void *const sys_call_table[] = {
     sys_write,
     sys_fork,
@@ -61,5 +70,8 @@ void *const sys_call_table[] = {
     sys_fs_create,
     sys_fs_read,
     sys_fs_write,
-    sys_fs_delete
+    sys_fs_delete,
+    sys_kill,
+    sys_uptime
+
 };

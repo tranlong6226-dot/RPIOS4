@@ -65,3 +65,15 @@ call_sys_fs_delete:
     mov w8, #SYS_FS_DELETE_NUMBER
     svc #0
     ret
+
+.globl call_sys_kill
+call_sys_kill:
+    mov w8, #SYS_KILL_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_uptime
+call_sys_uptime:
+    mov w8, #SYS_UPTIME_NUMBER
+    svc #0
+    ret

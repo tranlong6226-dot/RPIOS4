@@ -1,6 +1,6 @@
 #pragma once
 
-#define __NR_syscalls           11
+#define __NR_syscalls           13
 
 #define SYS_WRITE_NUMBER        0
 #define SYS_FORK_NUMBER         1
@@ -13,6 +13,9 @@
 #define SYS_FS_READ_NUMBER      8
 #define SYS_FS_WRITE_NUMBER     9
 #define SYS_FS_DELETE_NUMBER    10
+
+#define SYS_KILL_NUMBER         11
+#define SYS_UPTIME_NUMBER       12
 
 #ifndef __ASSEMBLER__
 
@@ -39,5 +42,9 @@ int call_sys_fs_create(const char *name);
 int call_sys_fs_read(const char *name, char *buf, int max_len);
 int call_sys_fs_write(const char *name, const char *buf, int len);
 int call_sys_fs_delete(const char *name);
+int sys_kill(int pid);
+unsigned long sys_uptime(void);
+int call_sys_kill(int pid);
+unsigned long call_sys_uptime(void);
 
 #endif
