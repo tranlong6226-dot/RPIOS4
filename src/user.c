@@ -13,11 +13,11 @@
 #define CLR_MAGENTA "\033[1;35m"
 #define CLR_CYAN    "\033[1;36m"
 
-static void u_delay(unsigned long count) {
-    while (count--) {
-        asm volatile("nop");
-    }
-}
+// static void u_delay(unsigned long count) {
+//     while (count--) {
+//         asm volatile("nop");
+//     }
+// }
 
 static int u_strcmp(const char *a, const char *b) {
     while (*a && (*a == *b)) {
@@ -27,21 +27,21 @@ static int u_strcmp(const char *a, const char *b) {
     return (unsigned char)*a - (unsigned char)*b;
 }
 
-static int u_strlen(const char *s) {
-    int n = 0;
-    while (s[n]) n++;
-    return n;
-}
+// static int u_strlen(const char *s) {
+//     int n = 0;
+//     while (s[n]) n++;
+//     return n;
+// }
 
-static int u_strncmp(const char *a, const char *b, int n) {
-    while (n > 0 && *a && (*a == *b)) {
-        a++;
-        b++;
-        n--;
-    }
-    if (n == 0) return 0;
-    return (unsigned char)*a - (unsigned char)*b;
-}
+// static int u_strncmp(const char *a, const char *b, int n) {
+//     while (n > 0 && *a && (*a == *b)) {
+//         a++;
+//         b++;
+//         n--;
+//     }
+//     if (n == 0) return 0;
+//     return (unsigned char)*a - (unsigned char)*b;
+// }
 
 static void u_putc(char c) {
     char buf[2];
@@ -49,6 +49,24 @@ static void u_putc(char c) {
     buf[1] = '\0';
     call_sys_write(buf);
 }
+
+
+static void u_print_ulong(unsigned long n) {
+    char buf[24];
+    int i = 0;
+    if (n == 0) {
+        u_putc('0');
+        return;
+    }
+    while (n > 0) {
+        buf[i++] = '0' + (n % 10);
+        n /= 10;
+    }
+    while (i > 0) {
+        u_putc(buf[--i]);
+    }
+}
+
 
 static void read_line(char *buf, int max_len) {
     int idx = 0;
@@ -82,13 +100,15 @@ static void read_line(char *buf, int max_len) {
 static void run_fork_demo(void) {
     int pid = call_sys_fork();
     if (pid < 0) {
-        call_sys_write("fork failed!\n");
+        call_sys_write(CLR_RED "[ERR] fork failed!\n" CLR_RESET);
         return;
     }
     if (pid == 0) {
-        for (int i = 0; i < 5; i++) {
-            call_sys_write("[Child] running in background...\n");
-            u_delay(2000000);
+        for (int i = 1; i <= 10; i++) {
+            call_sys_write("[Child] running step ");
+            u_print_ulong(i);
+            call_sys_write("/10...\n");
+            call_sys_sleep(2000);
         }
         call_sys_write("[Child] done & exiting.\n");
         call_sys_exit();
@@ -129,21 +149,6 @@ static int u_atoi(const char *s) {
     return val * sign;
 }
 
-static void u_print_ulong(unsigned long n) {
-    char buf[24];
-    int i = 0;
-    if (n == 0) {
-        u_putc('0');
-        return;
-    }
-    while (n > 0) {
-        buf[i++] = '0' + (n % 10);
-        n /= 10;
-    }
-    while (i > 0) {
-        u_putc(buf[--i]);
-    }
-}
 
 
 static void exec_command(char *cmd) {
@@ -166,6 +171,9 @@ static void exec_command(char *cmd) {
     call_sys_write("  " CLR_CYAN "fork              " CLR_RESET "- Spawn a background child process\n");
     call_sys_write("  " CLR_CYAN "kill <pid>        " CLR_RESET "- Terminate a process by PID\n");
     call_sys_write("  " CLR_CYAN "fault             " CLR_RESET "- Test MMU protection (crash child)\n");
+    call_sys_write("  " CLR_CYAN "sleep <ms>        " CLR_RESET "- Sleep current process for <ms>\n");
+    call_sys_write("  " CLR_CYAN "stop <pid>        " CLR_RESET "- Pause a process (TASK_STOPPED)\n");
+    call_sys_write("  " CLR_CYAN "cont <pid>        " CLR_RESET "- Resume a stopped process\n");
 
     call_sys_write(CLR_YELLOW "\n[RamFS File System]\n" CLR_RESET);
     call_sys_write("  " CLR_CYAN "ls                " CLR_RESET "- List files in RamFS\n");
@@ -185,10 +193,10 @@ static void exec_command(char *cmd) {
         call_sys_write("\n");
 
     } else if (u_strcmp(argv[0], "uptime") == 0) {
-        unsigned long ms = call_sys_uptime();
+         unsigned long ms = call_sys_uptime();
         call_sys_write("Uptime: ");
         u_print_ulong(ms / 1000);
-        call_sys_write("s (");
+        call_sys_write("s (");        
         u_print_ulong(ms);
         call_sys_write(" ms)\n");
 
@@ -240,13 +248,14 @@ static void exec_command(char *cmd) {
             call_sys_write("Usage: cat <file>\n");
         } else {
             char buf[512];
-            int n = call_sys_fs_read(argv[1], buf, sizeof(buf));
+            int n = call_sys_fs_read(argv[1], buf, sizeof(buf) - 1);
             if (n < 0) {
-                call_sys_write("Error: file not found.\n");
+             call_sys_write("Error: file not found.\n");
             } else {
-                call_sys_write(buf);
-                if (n > 0 && buf[n - 1] != '\n') call_sys_write("\n");
-            }
+             buf[n] = '\0';
+             call_sys_write(buf);
+         if (n > 0 && buf[n - 1] != '\n') call_sys_write("\n");
+}
         }
 
     } else if (u_strcmp(argv[0], "write") == 0) {
@@ -275,6 +284,31 @@ static void exec_command(char *cmd) {
             call_sys_write("File deleted.\n");
         } else {
             call_sys_write("Error: file not found.\n");
+        }
+    } else if (u_strcmp(argv[0], "sleep") == 0) {
+        if (argc < 2) {
+            call_sys_write(CLR_YELLOW "Usage: sleep <ms>\n" CLR_RESET);
+        } else {
+            int ms = u_atoi(argv[1]);
+            if (ms > 0) call_sys_sleep((unsigned long)ms);
+        }
+
+    } else if (u_strcmp(argv[0], "stop") == 0) {
+        if (argc < 2) {
+            call_sys_write(CLR_YELLOW "Usage: stop <pid>\n" CLR_RESET);
+        } else if (call_sys_stop(u_atoi(argv[1])) == 0) {
+            call_sys_write(CLR_GREEN "[OK] Process stopped.\n" CLR_RESET);
+        } else {
+            call_sys_write(CLR_RED "[ERR] Cannot stop PID.\n" CLR_RESET);
+        }
+
+    } else if (u_strcmp(argv[0], "cont") == 0) {
+        if (argc < 2) {
+            call_sys_write(CLR_YELLOW "Usage: cont <pid>\n" CLR_RESET);
+        } else if (call_sys_cont(u_atoi(argv[1])) == 0) {
+            call_sys_write(CLR_GREEN "[OK] Process resumed.\n" CLR_RESET);
+        } else {
+            call_sys_write(CLR_RED "[ERR] Process is not stopped.\n" CLR_RESET);
         }
 
     } else {

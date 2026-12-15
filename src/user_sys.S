@@ -77,3 +77,21 @@ call_sys_uptime:
     mov w8, #SYS_UPTIME_NUMBER
     svc #0
     ret
+
+.globl call_sys_sleep
+call_sys_sleep:
+    mov w8, #SYS_SLEEP_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_stop
+call_sys_stop:
+    mov w8, #SYS_STOP_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_cont
+call_sys_cont:
+    mov w8, #SYS_CONT_NUMBER
+    svc #0
+    ret

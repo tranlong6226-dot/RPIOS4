@@ -59,6 +59,18 @@ unsigned long sys_uptime(void) {
     return timer_get_uptime_ms();
 }
 
+void sys_sleep(unsigned long ms) {
+    sleep_process(ms);
+}
+
+int sys_stop(int pid) {
+    return stop_process(pid);
+}
+
+int sys_cont(int pid) {
+    return cont_process(pid);
+}
+
 void *const sys_call_table[] = {
     sys_write,
     sys_fork,
@@ -72,6 +84,10 @@ void *const sys_call_table[] = {
     sys_fs_write,
     sys_fs_delete,
     sys_kill,
-    sys_uptime
+    sys_uptime,
+    sys_sleep,      // 13
+    sys_stop,       // 14
+    sys_cont
+
 
 };
