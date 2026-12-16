@@ -118,12 +118,19 @@ void exit_process(void) {
 }
 
 void print_task_info(void) {
-    struct row { int pid, state, counter, priority, pages, stack; } rows[NR_TASKS];
+    struct row {
+        int state, counter, priority;
+        unsigned short stack;
+        unsigned char pid, pages;
+    } rows[NR_TASKS];
+    _Static_assert(sizeof(rows) <= 1024, "Task snapshot exceeds stack budget");
     unsigned long flags = irq_save();
     int n = 0;
     for (int i = 0; i < NR_TASKS; i++) if (task[i]) {
         struct task_struct *p = task[i];
-        rows[n++] = (struct row){i, (int)p->state, (int)p->counter, (int)p->priority, p->mm.user_pages_count, (int)task_stack_used(p)};
+        rows[n++] = (struct row){.pid = (unsigned char)i, .state = (int)p->state,
+            .counter = (int)p->counter, .priority = (int)p->priority,
+            .pages = (unsigned char)p->mm.user_pages_count, .stack = (unsigned short)task_stack_used(p)};
     }
     irq_restore(flags);
     const char *states[] = {"RUNNABLE", "ZOMBIE", "SLEEPING", "STOPPED"};
