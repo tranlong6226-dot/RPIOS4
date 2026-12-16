@@ -95,3 +95,9 @@ call_sys_cont:
     mov w8, #SYS_CONT_NUMBER
     svc #0
     ret
+
+.globl call_sys_dma_test
+call_sys_dma_test:
+    mov w8, #SYS_DMA_TEST_NUMBER
+    svc #0
+    ret

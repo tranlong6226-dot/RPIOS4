@@ -5,6 +5,7 @@
 #include "peripherals/aux.h"
 #include "mini_uart.h"
 #include "timer.h"
+#include "dma.h"
 
 const char entry_error_messages[19][32] = {
 	"SYNC_INVALID_EL1t",
@@ -39,11 +40,11 @@ void show_invalid_entry_message(u32 type, u64 esr, u64 address) {
 
 void enable_interrupt_controller() {
     #if RPI_VERSION == 4
-        REGS_IRQ->irq0_enable_0 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3;
+        REGS_IRQ->irq0_enable_0 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ;
     #endif
 
     #if RPI_VERSION == 3
-        REGS_IRQ->irq0_enable_1 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3;
+        REGS_IRQ->irq0_enable_1 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ;
     #endif
 }
 
@@ -80,6 +81,11 @@ void handle_irq() {
 
             handle_timer_3();
         }
-    }
 
+        if (irq & DMA5_IRQ) {
+            irq &= ~DMA5_IRQ;
+
+            handle_dma_irq();
+        }
+    }
 }

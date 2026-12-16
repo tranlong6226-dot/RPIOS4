@@ -6,6 +6,7 @@
 #include "mini_uart.h"
 #include "ramfs.h"
 #include "timer.h"
+#include "dma.h"
 
 void sys_write(char *buf) {
     printf(buf);
@@ -71,6 +72,10 @@ int sys_cont(int pid) {
     return cont_process(pid);
 }
 
+void sys_dma_test(void) {
+    dma_run_test();
+}
+
 void *const sys_call_table[] = {
     sys_write,
     sys_fork,
@@ -87,7 +92,8 @@ void *const sys_call_table[] = {
     sys_uptime,
     sys_sleep,      // 13
     sys_stop,       // 14
-    sys_cont
+    sys_cont,
+    sys_dma_test
 
 
 };

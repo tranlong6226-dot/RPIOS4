@@ -1,6 +1,6 @@
 #pragma once
 
-#define __NR_syscalls           16
+#define __NR_syscalls           17
 
 #define SYS_WRITE_NUMBER        0
 #define SYS_FORK_NUMBER         1
@@ -20,6 +20,7 @@
 #define SYS_SLEEP_NUMBER        13
 #define SYS_STOP_NUMBER         14
 #define SYS_CONT_NUMBER         15
+#define SYS_DMA_TEST_NUMBER     16
 // Cập nhật __NR_syscalls = 17 (lớn hơn số cuối 1 đơn vị)
 
 #ifndef __ASSEMBLER__
@@ -56,6 +57,9 @@ unsigned long call_sys_uptime(void);
 void call_sys_sleep(unsigned long ms);
 int call_sys_stop(int pid);
 int call_sys_cont(int pid);
+
+void sys_dma_test(void);
+void call_sys_dma_test(void);
 
 
 #endif

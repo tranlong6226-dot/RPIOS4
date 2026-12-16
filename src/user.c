@@ -164,6 +164,7 @@ static void exec_command(char *cmd) {
     call_sys_write("  " CLR_CYAN "clear             " CLR_RESET "- Clear terminal screen\n");
     call_sys_write("  " CLR_CYAN "echo <text>       " CLR_RESET "- Print text to console\n");
     call_sys_write("  " CLR_CYAN "uptime            " CLR_RESET "- Show system uptime\n");
+    call_sys_write("  " CLR_CYAN "dmatest           " CLR_RESET "- Benchmark Hardware DMA vs CPU copy\n");
 
     call_sys_write(CLR_YELLOW "\n[Process & Memory]\n" CLR_RESET);
     call_sys_write("  " CLR_CYAN "ps                " CLR_RESET "- List active processes\n");
@@ -181,6 +182,7 @@ static void exec_command(char *cmd) {
     call_sys_write("  " CLR_CYAN "write <file> <tx> " CLR_RESET "- Write text to file\n");
     call_sys_write("  " CLR_CYAN "cat <file>        " CLR_RESET "- Print file contents\n");
     call_sys_write("  " CLR_CYAN "rm <file>         " CLR_RESET "- Delete file and free RAM page\n\n");
+    
 
     } else if (u_strcmp(argv[0], "clear") == 0) {
         call_sys_write("\033[2J\033[H");
@@ -310,7 +312,8 @@ static void exec_command(char *cmd) {
         } else {
             call_sys_write(CLR_RED "[ERR] Process is not stopped.\n" CLR_RESET);
         }
-
+    } else if (u_strcmp(argv[0], "dmatest") == 0) {
+        call_sys_dma_test();
     } else {
         call_sys_write("Unknown command: ");
         call_sys_write(argv[0]);
