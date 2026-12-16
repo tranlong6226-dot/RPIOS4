@@ -1,6 +1,6 @@
 #pragma once
 
-#define __NR_syscalls           19
+#define __NR_syscalls           20
 
 #define SYS_WRITE_NUMBER        0
 #define SYS_FORK_NUMBER         1
@@ -24,11 +24,11 @@
 
 #define SYS_SYNC_TEST_NUMBER      17
 #define SYS_PRODCONS_TEST_NUMBER  18
-// Cập nhật __NR_syscalls = 17 (lớn hơn số cuối 1 đơn vị)
+#define SYS_FS_READ_AT_NUMBER    19
 
 #ifndef __ASSEMBLER__
 
-void sys_write(char *buf);
+int sys_write(char *buf);
 int sys_fork(void);
 void sys_exit(void);
 char sys_getc(void);
@@ -40,7 +40,7 @@ int sys_fs_read(const char *name, char *buf, int max_len);
 int sys_fs_write(const char *name, const char *buf, int len);
 int sys_fs_delete(const char *name);
 
-void call_sys_write(char *buf);
+int call_sys_write(char *buf);
 int call_sys_fork(void);
 void call_sys_exit(void);
 char call_sys_getc(void);
@@ -61,11 +61,19 @@ void call_sys_sleep(unsigned long ms);
 int call_sys_stop(int pid);
 int call_sys_cont(int pid);
 
-void sys_dma_test(void);
+void sys_dma_test(unsigned long mode);
 void call_sys_dma_test(void);
+#ifdef RPIOS_TEST
+void call_sys_dma_test_mode(unsigned long mode);
+void call_sys_regression(unsigned long mode);
+#endif
 
 void call_sys_sync_test(void);
 void call_sys_prodcons_test(void);
+int sys_fs_read_at(const char *name, char *buf, int capacity, unsigned long offset);
+int call_sys_fs_read_at(const char *name, char *buf, int capacity, unsigned long offset);
+void sys_sync_test(unsigned long mode);
+void sys_prodcons_test(void);
 
 
 #endif

@@ -53,3 +53,8 @@ struct arm_irq_regs_2837 {
 #endif
 
 #define REGS_IRQ ((arm_irq_regs *)(PBASE + 0x0000B200))
+#ifdef HOST_TEST
+extern arm_irq_regs host_irq_regs;
+#undef REGS_IRQ
+#define REGS_IRQ (&host_irq_regs)
+#endif

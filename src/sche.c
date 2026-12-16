@@ -3,6 +3,8 @@
 #include "sche.h"
 #include "mm.h"
 #include "timer.h"
+#include "dma.h"
+#include "panic.h"
 
 static struct task_struct init_task = INIT_TASK;
 struct task_struct *current = &(init_task);
@@ -14,10 +16,25 @@ void preempt_disable(void) {
 }
 
 void preempt_enable(void) {
+    if (current->preempt_count <= 0) panic("Unbalanced preempt_enable");
     current->preempt_count--;
 }
 
+static void reap_zombies(void)
+{
+    /* Called on the next task's stack, with IRQ masked. */
+    for (int i = 1; i < NR_TASKS; i++) {
+        struct task_struct *p = task[i];
+        if (p && p != current && p->state == TASK_ZOMBIE && !dma_task_busy(p) && !p->sync_refs) {
+            task[i] = 0;
+            destroy_address_space(p);
+            if (memory_free_owned((unsigned long)p, p->page_generation, p)) panic("Stale PCB");
+        }
+    }
+}
+
 void _schedule(void) {
+    unsigned long flags = irq_save();
     preempt_disable();
     int next, c;
     struct task_struct *p;
@@ -43,7 +60,9 @@ void _schedule(void) {
     }
     
     switch_to(task[next]);
+    reap_zombies();
     preempt_enable();
+    irq_restore(flags);
 }
 
 void schedule(void) {
@@ -54,13 +73,19 @@ void schedule(void) {
 void switch_to(struct task_struct *next) {
     if (current == next)
         return;
+    task_stack_check(current);
+    task_stack_check(next);
     struct task_struct *prev = current;
+    unsigned long now = timer_get_ticks();
+    prev->cpu_time_us += now - prev->run_start_us;
+    next->run_start_us = now;
     current = next;
     set_pgd(next->mm.pgd);
     cpu_switch_to(prev, next);
 }
 
 void schedule_tail(void) {
+    reap_zombies();
     preempt_enable();
 }
 
@@ -69,7 +94,7 @@ void timer_tick(void)
     unsigned long now = timer_get_uptime_ms();
     for (int i = 0; i < NR_TASKS; i++) {
         struct task_struct *p = task[i];
-        if (p && p->state == TASK_SLEEPING && now >= p->wake_time_ms) {
+        if (p && p->state == TASK_SLEEPING && p->wake_time_ms != ~0UL && now >= p->wake_time_ms) {
             p->state = TASK_RUNNING;
             p->wake_time_ms = 0;
         }
@@ -80,93 +105,59 @@ void timer_tick(void)
         return;
     }
     current->counter = 0;
-    irq_enable();
     _schedule();
-    irq_disable();
 }
 
-void exit_process() {
-    preempt_disable();
-    for (int i = 0; i < NR_TASKS; i++) {
-        if (task[i] == current) {
-            task[i]->state = TASK_ZOMBIE;
-            break;
-        }
-    }
-    for (int i = 0; i < current->mm.user_pages_count; i++) {
-        free_page(current->mm.user_pages[i].phys_addr);
-    }
-    for (int i = 0; i < current->mm.kernel_pages_count; i++) {
-        free_page(current->mm.kernel_pages[i]);
-    }
-    current->mm.user_pages_count = 0;
-    current->mm.kernel_pages_count = 0;
-    current->mm.pgd = 0;
-
-    preempt_enable();
+void exit_process(void) {
+    irq_disable();
+    if (current->sync_refs || dma_task_busy(current)) panic("Exit while holding resource");
+    current->state = TASK_ZOMBIE;
     schedule();
+    /* A zombie must never run again. */
+    for (;;) asm volatile("wfe");
 }
 
 void print_task_info(void) {
-    printf("PID | STATE    | COUNTER | PRIO | USER_PAGES\n");
-    printf("----+----------+---------+------+-----------\n");
-    for (int i = 0; i < NR_TASKS; i++) {
-        if (task[i] == 0) continue;
-
-        const char *st;
-        if (task[i]->state == TASK_RUNNING) {
-            st = (task[i] == current) ? "\033[1;32mRUNNING \033[0m"
-                                      : "\033[1;36mREADY   \033[0m";
-        } else if (task[i]->state == TASK_SLEEPING) {
-            st = "\033[1;33mSLEEPING\033[0m";
-        } else if (task[i]->state == TASK_STOPPED) {
-            st = "\033[1;35mSTOPPED \033[0m";
-        } else {
-            st = "\033[2;31mZOMBIE  \033[0m";
-        }
-
-        printf(" %d  | %s |    %d    |  %d   |     %d\n",
-               i, st, (int)task[i]->counter, (int)task[i]->priority,
-               task[i]->mm.user_pages_count);
+    struct row { int pid, state, counter, priority, pages, stack; } rows[NR_TASKS];
+    unsigned long flags = irq_save();
+    int n = 0;
+    for (int i = 0; i < NR_TASKS; i++) if (task[i]) {
+        struct task_struct *p = task[i];
+        rows[n++] = (struct row){i, (int)p->state, (int)p->counter, (int)p->priority, p->mm.user_pages_count, (int)task_stack_used(p)};
     }
+    irq_restore(flags);
+    const char *states[] = {"RUNNABLE", "ZOMBIE", "SLEEPING", "STOPPED"};
+    printf("PID | STATE | COUNTER | PRIO | USER_PAGES | STACK_USED(test)\n");
+    for (int i = 0; i < n; i++) printf("%d | %s | %d | %d | %d | %d\n", rows[i].pid,
+        rows[i].state >= 0 && rows[i].state < 4 ? states[rows[i].state] : "INVALID",
+        rows[i].counter, rows[i].priority, rows[i].pages, rows[i].stack);
 }
 
 int kill_process(int pid) {
-    // Bảo vệ PID 0 (kernel idle) và PID 1 (Mini Shell)
-    if (pid <= 1 || pid >= NR_TASKS) {
-        return -1;
-    }
-
-    preempt_disable();
+    if (pid <= 1 || pid >= NR_TASKS) return -1;
+    unsigned long flags = irq_save();
     struct task_struct *p = task[pid];
-    if (p == 0 || p->state == TASK_ZOMBIE) {
-        preempt_enable();
+    if (!p || p->state == TASK_ZOMBIE || dma_task_busy(p) || p->sync_refs || (p->flags & PF_KTHREAD)) {
+        irq_restore(flags);
         return -1;
     }
-
+    if (p == current) exit_process();
     p->state = TASK_ZOMBIE;
-    // Giải phóng các trang RAM của tiến trình bị kill
-    for (int i = 0; i < p->mm.kernel_pages_count; i++) {
-        free_page(p->mm.kernel_pages[i]);
-    }
-    p->mm.kernel_pages_count = 0;
-    for (int i = 0; i < p->mm.user_pages_count; i++) {
-        free_page(p->mm.user_pages[i].phys_addr);
-    }
-    p->mm.user_pages_count = 0;
-
-    preempt_enable();
+    reap_zombies();
+    irq_restore(flags);
     return 0;
 }
 
 void sleep_process(unsigned long ms)
 {
     if (ms == 0) return;
-    preempt_disable();
-    current->wake_time_ms = timer_get_uptime_ms() + ms;
+    unsigned long flags = irq_save();
+    unsigned long now = timer_get_uptime_ms();
+    if (ms >= ~0UL - now) ms = ~0UL - now - 1;
+    current->wake_time_ms = now + ms;
     current->state = TASK_SLEEPING;
-    preempt_enable();
     schedule();
+    irq_restore(flags);
 }
 
 int stop_process(int pid)
@@ -174,7 +165,7 @@ int stop_process(int pid)
     if (pid <= 1 || pid >= NR_TASKS) return -1; // Bảo vệ PID 0 và Shell PID 1
     preempt_disable();
     struct task_struct *p = task[pid];
-    if (!p || (p->state != TASK_RUNNING && p->state != TASK_SLEEPING)) {
+    if (!p || p == current || p->state != TASK_RUNNING || dma_task_busy(p) || p->sync_refs || (p->flags & PF_KTHREAD)) {
         preempt_enable();
         return -1;
     }
@@ -196,4 +187,37 @@ int cont_process(int pid)
     p->state = TASK_RUNNING;
     preempt_enable();
     return 0;
+}
+#define STACK_GUARD 0x535441434b474152UL
+void task_stack_init(struct task_struct *p) {
+    p->stack_guard = STACK_GUARD;
+#ifdef RPIOS_TEST
+    unsigned char *begin = (unsigned char *)(p + 1);
+    unsigned char *end = (unsigned char *)p + THREAD_SIZE - 272;
+    while (begin < end) *begin++ = 0xa5;
+#endif
+}
+void task_stack_check(struct task_struct *p) {
+    extern unsigned long boot_stack_bottom;
+    if (p == task[0]) {
+        if (boot_stack_bottom != STACK_GUARD) panic("Boot stack canary corrupted");
+    } else if (p->stack_guard != STACK_GUARD) panic("Kernel stack canary corrupted");
+}
+unsigned long task_stack_used(struct task_struct *p) {
+#ifdef RPIOS_TEST
+    if (p == task[0]) return 0;
+    unsigned char *cursor = (unsigned char *)(p + 1);
+    unsigned char *end = (unsigned char *)p + THREAD_SIZE - 272;
+    while (cursor < end && *cursor == 0xa5) cursor++;
+    return (unsigned long)(end - cursor);
+#else
+    (void)p;
+    return 0;
+#endif
+}
+unsigned long task_cpu_time_us(void) {
+    unsigned long flags = irq_save();
+    unsigned long result = current->cpu_time_us + timer_get_ticks() - current->run_start_us;
+    irq_restore(flags);
+    return result;
 }

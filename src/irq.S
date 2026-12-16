@@ -15,3 +15,14 @@ irq_enable:
 irq_disable:
     msr daifset, #2
     ret
+
+.globl irq_save
+irq_save:
+    mrs x0, daif
+    msr daifset, #2
+    ret
+
+.globl irq_restore
+irq_restore:
+    msr daif, x0
+    ret

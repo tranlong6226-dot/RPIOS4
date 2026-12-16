@@ -7,6 +7,8 @@
 #include "timer.h"
 #include "printf.h"
 #include "utils.h"
+#include "firmware.h"
+#include "barrier.h"
 
 #ifndef TIMER_CLO
 #define TIMER_CLO (PBASE + 0x00003004)
@@ -25,6 +27,70 @@ static volatile int dma_done = 0;
 static volatile unsigned int dma_irq_status = 0;
 static volatile unsigned int dma_irq_count = 0;
 static struct task_struct * volatile dma_wait_task = 0;
+static struct task_struct * volatile dma_owner = 0;
+static int dma_offline;
+static volatile int request_active;
+#ifdef RPIOS_TEST
+static unsigned int test_mode;
+void dma_set_test_mode(unsigned int mode) { test_mode = mode; }
+#endif
+#ifdef HOST_TEST
+extern unsigned int host_dma_read_cs(void);
+extern void host_dma_write_cs(unsigned int value);
+extern void host_dma_started(void *dst, const void *src, unsigned int len);
+#endif
+static unsigned int read_cs(volatile struct dma_channel_regs *regs) {
+#ifdef HOST_TEST
+    (void)regs;
+    return host_dma_read_cs();
+#else
+    return regs->cs;
+#endif
+}
+static void write_cs(volatile struct dma_channel_regs *regs, unsigned int value) {
+#ifdef HOST_TEST
+    (void)regs;
+    host_dma_write_cs(value);
+#else
+    regs->cs = value;
+    __asm__ volatile("dsb sy" ::: "memory");
+#endif
+}
+static void acknowledge(volatile struct dma_channel_regs *regs, unsigned int status) {
+    unsigned int rw = status & (DMA_CS_ACTIVE | DMA_CS_WAIT_FOR_OUTSTANDING_WRITES |
+        DMA_CS_PRIORITY(15) | DMA_CS_PANIC_PRIORITY(15) | (1U << 29));
+    write_cs(regs, rw | (status & (DMA_CS_INT | DMA_CS_END)));
+}
+
+int dma_task_busy(const struct task_struct *task) { return dma_owner == task; }
+
+/* Only fixed BSS buffers are used. If reset fails, quarantine the channel
+   and these buffers until reboot; never reuse them for another transfer. */
+static int dma_reset_channel(volatile struct dma_channel_regs *regs) {
+    unsigned int status = read_cs(regs);
+    /* Never reset a channel with in-flight traffic. A timeout with uncertain
+     * reads/writes quarantines fixed BSS buffers until reboot. */
+    if ((status & (DMA_CS_ACTIVE | DMA_CS_WAITING_WRITES)) || (regs->debug & 0xf0U) ||
+        regs->conblk_ad != 0 || regs->txfr_len != 0) {
+        dma_offline = 1;
+        return -1;
+    }
+#ifdef RPIOS_TEST
+    if (test_mode & 8) { dma_offline = 1; return -1; }
+#endif
+    write_cs(regs, DMA_CS_RESET);
+    unsigned int start = get32(TIMER_CLO);
+    do {
+        status = read_cs(regs);
+        if (!(status & (DMA_CS_ACTIVE | DMA_CS_WAITING_WRITES | DMA_CS_ERROR)) &&
+            regs->conblk_ad == 0 && regs->txfr_len == 0 && !(regs->debug & 0xf7U)) {
+            acknowledge(regs, status);
+            return 0;
+        }
+    } while (get32(TIMER_CLO) - start < 100000U);
+    dma_offline = 1;
+    return -1;
+}
 
 static unsigned int va_to_bus_addr(const void *va) {
     unsigned long phys = (unsigned long)va - VA_START;
@@ -32,51 +98,58 @@ static unsigned int va_to_bus_addr(const void *va) {
 }
 
 static void dma_clean_dcache(const void *addr, unsigned long len) {
+#ifndef HOST_TEST
     unsigned long start = (unsigned long)addr & ~63UL;
     unsigned long end = (unsigned long)addr + len;
     for (unsigned long p = start; p < end; p += 64) {
         asm volatile("dc cvac, %0" :: "r"(p) : "memory");
     }
     asm volatile("dsb sy" ::: "memory");
+#else
+    (void)addr; (void)len;
+#endif
 }
 
 static void dma_invalidate_dcache(void *addr, unsigned long len) {
+#ifndef HOST_TEST
     unsigned long start = (unsigned long)addr & ~63UL;
     unsigned long end = (unsigned long)addr + len;
     for (unsigned long p = start; p < end; p += 64) {
         asm volatile("dc civac, %0" :: "r"(p) : "memory");
     }
     asm volatile("dsb sy" ::: "memory");
+#else
+    (void)addr; (void)len;
+#endif
 }
 
 // Trình xử lý ngắt phần cứng (chạy trong ngữ cảnh IRQ 21 khi DMA Channel 5 xong)
 void handle_dma_irq(void) {
     volatile struct dma_channel_regs *regs = DMA_CHANNEL_REGS(DMA_TEST_CHANNEL);
-    unsigned int status = regs->cs;
-
-    // Xóa cờ ngắt và cờ hoàn tất trên thanh ghi phần cứng
-    regs->cs = DMA_CS_INT | DMA_CS_END;
-
+    unsigned int status = read_cs(regs);
+    acknowledge(regs, status);
+    if (!request_active || !dma_wait_task ||
+        !(status & (DMA_CS_END | DMA_CS_ERROR))) return;
+#ifdef RPIOS_TEST
+    if (test_mode & 1) return; /* ACK hardware but suppress notification. */
+    if (test_mode & 2) status |= DMA_CS_ERROR;
+#endif
     dma_irq_status = status;
     dma_irq_count++;
     dma_done = 1;
-
-    // Đánh thức tiến trình đang ngủ chờ DMA
-    if (dma_wait_task && dma_wait_task->state == TASK_SLEEPING) {
+    request_active = 0;
+    if (dma_wait_task->state == TASK_SLEEPING) {
+        dma_wait_task->wake_time_ms = 0;
         dma_wait_task->state = TASK_RUNNING;
-        dma_wait_task = 0;
     }
 }
 
-int dma_mem_copy(void *dst, const void *src, unsigned int len) {
+static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
     volatile struct dma_channel_regs *regs = DMA_CHANNEL_REGS(DMA_TEST_CHANNEL);
 
     // 1. Bật và reset kênh DMA
     DMA_ENABLE_REG |= (1U << DMA_TEST_CHANNEL);
-    regs->cs = DMA_CS_RESET;
-    while (regs->cs & DMA_CS_RESET) {
-        asm volatile("nop");
-    }
+    if (dma_reset_channel(regs)) return -1;
 
     // 2. Điền Control Block — BẬT DMA_TI_INTEN để DMA bắn IRQ 21 khi xong
     dma_cb.transfer_info = DMA_TI_INTEN |
@@ -98,45 +171,45 @@ int dma_mem_copy(void *dst, const void *src, unsigned int len) {
     dma_invalidate_dcache(dst, len);
 
     // 4. Khóa ngắt tạm thời để tránh lỗi Lost Wakeup khi chuyển sang TASK_SLEEPING
-    irq_disable();
+    unsigned long flags = irq_save();
     dma_done = 0;
     dma_irq_status = 0;
     dma_wait_task = current;
-    current->wake_time_ms = ~0ULL;   // Không để timer_tick đánh thức nhầm; chỉ IRQ DMA đánh thức
+    current->wake_time_ms = timer_get_uptime_ms() + 2000UL;
     current->state = TASK_SLEEPING;
 
-    regs->cs = DMA_CS_END | DMA_CS_INT;
+    acknowledge(regs, read_cs(regs));
     regs->conblk_ad = va_to_bus_addr(&dma_cb);
-    asm volatile("dsb sy" ::: "memory");
+    memory_barrier();
+    request_active = 1;
 
-    regs->cs = DMA_CS_WAIT_FOR_OUTSTANDING_WRITES |
+    write_cs(regs, DMA_CS_WAIT_FOR_OUTSTANDING_WRITES |
                DMA_CS_PRIORITY(8) |
                DMA_CS_PANIC_PRIORITY(8) |
-               DMA_CS_ACTIVE;
-    irq_enable();
-
-    // 5. Nhường CPU hoàn toàn cho bộ lập lịch đến khi handle_dma_irq() đánh thức
-    unsigned int t_wait = get32(TIMER_CLO);
-    while (!dma_done) {
-        if ((get32(TIMER_CLO) - t_wait) > 2000000U) { // Timeout an toàn 2 giây
-            break;
-        }
-        schedule();
-    }
-
-    irq_disable();
+               DMA_CS_ACTIVE);
+#ifdef HOST_TEST
+    host_dma_started(dst, src, len);
+#endif
+    /* Scheduler atomically switches away with IRQ masked. Timer or DMA IRQ
+       makes the task runnable; the resumed task still has IRQ masked. */
+    schedule();
+    int ok = dma_done && (dma_irq_status & DMA_CS_END) &&
+             !(dma_irq_status & (DMA_CS_ERROR | DMA_CS_ACTIVE));
+    request_active = 0;
     dma_wait_task = 0;
     current->state = TASK_RUNNING;
-    irq_enable();
-
-    // 6. Vô hiệu hóa Cache vùng đích để CPU đọc dữ liệu mới từ RAM
+    current->wake_time_ms = 0;
+    if (!ok) dma_reset_channel(regs);
+    irq_restore(flags);
+    if (!ok) return -1;
     dma_invalidate_dcache(dst, len);
-
-    if (!dma_done || (dma_irq_status & DMA_CS_ERROR)) {
-        return -1;
-    }
+#ifdef RPIOS_TEST
+    if (test_mode & 4) ((unsigned char *)dst)[0] ^= 1;
+#endif
     return 0;
 }
+
+
 
 static void cpu_copy_64(void *dst, const void *src, unsigned int len) {
     unsigned long *d = (unsigned long *)dst;
@@ -148,59 +221,73 @@ static void cpu_copy_64(void *dst, const void *src, unsigned int len) {
 }
 
 void dma_run_test(void) {
+    unsigned long flags = irq_save();
+    if (dma_owner || dma_offline || !(firmware_dma_channels() & (1U << DMA_TEST_CHANNEL))) {
+        irq_restore(flags);
+        printf("DMA unavailable (busy or offline).\n");
+        return;
+    }
+    dma_owner = current;
+    irq_restore(flags);
     printf("\033[1;36m[DMA-IRQ]\033[0m Benchmark: Copying %d KB (%d x %d KB) on Ch %d (IRQ 21)...\n",
            (DMA_BUF_SIZE * DMA_TEST_ITERS) / 1024,
            DMA_TEST_ITERS, DMA_BUF_SIZE / 1024, DMA_TEST_CHANNEL);
 
-    for (unsigned int i = 0; i < DMA_BUF_SIZE; i++) {
-        dma_src_buf[i] = (unsigned char)((i * 31 + 7) & 0xFF);
-        dma_dst_buf[i] = 0;
-    }
-
-    // --- Test 1: CPU copy ---
-    unsigned int t_start = get32(TIMER_CLO);
+    unsigned long cpu_us = 0, dma_us = 0, cpu_active_us = 0, dma_active_us = 0;
+    int mismatches = 0;
     for (int i = 0; i < DMA_TEST_ITERS; i++) {
-        cpu_copy_64(dma_dst_buf, dma_src_buf, DMA_BUF_SIZE);
-    }
-    unsigned int cpu_us = get32(TIMER_CLO) - t_start;
-
-    for (unsigned int i = 0; i < DMA_BUF_SIZE; i++) {
-        dma_dst_buf[i] = 0;
-    }
-
-    // --- Test 2: Interrupt-driven DMA copy ---
-    unsigned int irq_before = dma_irq_count;
-    t_start = get32(TIMER_CLO);
-    for (int i = 0; i < DMA_TEST_ITERS; i++) {
-        if (dma_mem_copy(dma_dst_buf, dma_src_buf, DMA_BUF_SIZE) != 0) {
-            printf("\033[1;31m[DMA-IRQ] Transfer ERROR or TIMEOUT (IRQs fired: %d)!\033[0m\n",
-                   dma_irq_count - irq_before);
-            return;
+        for (unsigned int j = 0; j < DMA_BUF_SIZE; j++) {
+            dma_src_buf[j] = (unsigned char)(j * 31 + i + 7);
+            dma_dst_buf[j] = (unsigned char)~dma_src_buf[j];
         }
+        unsigned long active_start = task_cpu_time_us();
+        unsigned int start = get32(TIMER_CLO);
+        cpu_copy_64(dma_dst_buf, dma_src_buf, DMA_BUF_SIZE);
+        cpu_us += get32(TIMER_CLO) - start;
+        cpu_active_us += task_cpu_time_us() - active_start;
+        for (unsigned int j = 0; j < DMA_BUF_SIZE; j++)
+            if (dma_dst_buf[j] != dma_src_buf[j]) mismatches++;
     }
-    unsigned int dma_us = get32(TIMER_CLO) - t_start;
+    unsigned int irq_before = dma_irq_count;
+    for (int i = 0; i < DMA_TEST_ITERS; i++) {
+        for (unsigned int j = 0; j < DMA_BUF_SIZE; j++) {
+            dma_src_buf[j] = (unsigned char)(j * 31 + i + 7);
+            dma_dst_buf[j] = (unsigned char)~dma_src_buf[j];
+        }
+        unsigned long active_start = task_cpu_time_us();
+        unsigned int start = get32(TIMER_CLO);
+        if (dma_mem_copy(dma_dst_buf, dma_src_buf, DMA_BUF_SIZE)) {
+            printf("[DMA-IRQ] Transfer ERROR or TIMEOUT (IRQs fired: %d)!\n",
+                   dma_irq_count - irq_before);
+            goto out;
+        }
+        dma_us += get32(TIMER_CLO) - start;
+        dma_active_us += task_cpu_time_us() - active_start;
+        for (unsigned int j = 0; j < DMA_BUF_SIZE; j++)
+            if (dma_dst_buf[j] != dma_src_buf[j]) mismatches++;
+    }
     unsigned int irq_fired = dma_irq_count - irq_before;
 
-    int mismatches = 0;
-    for (unsigned int i = 0; i < DMA_BUF_SIZE; i++) {
-        if (dma_dst_buf[i] != dma_src_buf[i]) {
-            mismatches++;
-        }
-    }
-
-    printf("  CPU copy (64-bit) : %d us\n", cpu_us);
-    printf("  DMA copy (IRQ 21) : %d us", dma_us);
-    if (dma_us > 0) {
-        unsigned int x10 = (cpu_us * 10) / dma_us;
-        printf(" (\033[1;32m%d.%dx faster\033[0m)\n", x10 / 10, x10 % 10);
-    } else {
-        printf("\n");
-    }
+    printf("  CPU elapsed / task CPU: %lu / %lu us\n", cpu_us, cpu_active_us);
+    printf("  DMA elapsed / task CPU: %lu / %lu us\n", dma_us, dma_active_us);
+    printf("  Task CPU includes IRQ time on the task; excludes sleeping/preemption.\n");
     printf("  Hardware IRQs     : \033[1;33m%d\033[0m / %d transfers (TASK_SLEEPING -> Woken by IRQ)\n",
            irq_fired, DMA_TEST_ITERS);
     if (mismatches == 0) {
-        printf("  Data integrity    : \033[1;32mPASS\033[0m (%d bytes verified)\n", DMA_BUF_SIZE);
+        printf("  Data integrity    : \033[1;32mPASS\033[0m (%d bytes verified across CPU + DMA)\n", 2 * DMA_BUF_SIZE * DMA_TEST_ITERS);
     } else {
         printf("  Data integrity    : \033[1;31mFAIL\033[0m (%d mismatches)\n", mismatches);
     }
+out:
+    flags = irq_save();
+    dma_owner = 0;
+    irq_restore(flags);
 }
+
+#ifdef HOST_TEST
+int host_dma_transfer(void *dst, const void *src, unsigned int len) { return dma_mem_copy(dst, src, len); }
+int host_dma_offline(void) { return dma_offline; }
+void host_dma_clear_state(void) {
+    dma_offline = 0; request_active = 0; dma_wait_task = 0; dma_owner = 0;
+}
+#endif

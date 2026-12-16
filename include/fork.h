@@ -19,3 +19,5 @@ struct pt_regs {
     unsigned long pc;
     unsigned long pstate;
 };
+
+int copy_kernel_pair(unsigned long fn1, unsigned long arg1, unsigned long fn2, unsigned long arg2);

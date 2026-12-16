@@ -1,118 +1,114 @@
 #include "sync.h"
 #include "fork.h"
 #include "irq.h"
-#include "sche.h"
 #include "printf.h"
+#include "panic.h"
 
-// ======================== BLOCKING MUTEX ========================
-
+/* Single core: save IRQ state before taking a guard. Never schedule with a
+ * guard held. A queued or handed-off task keeps a reference until resume. */
+static void enqueue(wait_queue_t *q) {
+    if (q->count == SYNC_MAX_WAITERS) panic("Wait queue overflow");
+    for (unsigned int i = 0; i < q->count; i++)
+        if (q->tasks[(q->head+i) % SYNC_MAX_WAITERS] == current) panic("Duplicate waiter");
+    q->tasks[q->tail] = current;
+    q->tail = (q->tail+1) % SYNC_MAX_WAITERS;
+    q->count++;
+    current->sync_refs++;
+    current->wait_granted = 0;
+    current->wake_time_ms = ~0UL;
+    current->state = TASK_SLEEPING;
+}
+static struct task_struct *grant(wait_queue_t *q) {
+    if (!q->count) return 0;
+    struct task_struct *p = q->tasks[q->head];
+    q->tasks[q->head] = 0;
+    q->head = (q->head+1) % SYNC_MAX_WAITERS;
+    q->count--;
+    if (!p || p->state != TASK_SLEEPING || !p->sync_refs) panic("Invalid waiter");
+    p->wait_granted = 1;
+    p->wake_time_ms = 0;
+    p->state = TASK_RUNNING;
+    return p;
+}
 void mutex_init(mutex_t *m) {
-    m->locked = 0;
-    m->owner = 0;
-    m->head = 0;
-    m->tail = 0;
-    m->guard.lock = 0;
+    *m = (mutex_t){0};
 }
-
 void mutex_lock(mutex_t *m) {
-    while (1) {
-        irq_disable();
-        spin_lock_raw(&m->guard.lock);
-
-        if (!m->locked) {
-            m->locked = 1;
-            m->owner = current;
-            spin_unlock_raw(&m->guard.lock);
-            irq_enable();
-            return;
-        }
-
-        // Khóa đang bận -> đưa vào hàng đợi FIFO và chuyển sang TASK_SLEEPING
-        int next_tail = (m->tail + 1) % SYNC_MAX_WAITERS;
-        if (next_tail != m->head) {
-            m->waiters[m->tail] = current;
-            m->tail = next_tail;
-        }
-        current->wake_time_ms = ~0ULL;   // Không để timer_tick đánh thức nhầm
-        current->state = TASK_SLEEPING;
-
-        spin_unlock_raw(&m->guard.lock);
-        irq_enable();
-
-        schedule();
-    }
-}
-
-void mutex_unlock(mutex_t *m) {
-    irq_disable();
+    unsigned long flags = irq_save();
     spin_lock_raw(&m->guard.lock);
-
-    m->locked = 0;
-    m->owner = 0;
-
-    if (m->head != m->tail) {
-        struct task_struct *t = m->waiters[m->head];
-        m->head = (m->head + 1) % SYNC_MAX_WAITERS;
-        if (t && t->state == TASK_SLEEPING) {
-            t->state = TASK_RUNNING;
-        }
-    }
-
-    spin_unlock_raw(&m->guard.lock);
-    irq_enable();
-}
-
-// ====================== COUNTING SEMAPHORE ======================
-
-void sem_init(semaphore_t *s, int initial_count) {
-    s->count = initial_count;
-    s->head = 0;
-    s->tail = 0;
-    s->guard.lock = 0;
-}
-
-void sem_wait(semaphore_t *s) {
-    while (1) {
-        irq_disable();
-        spin_lock_raw(&s->guard.lock);
-
-        if (s->count > 0) {
-            s->count--;
-            spin_unlock_raw(&s->guard.lock);
-            irq_enable();
-            return;
-        }
-
-        int next_tail = (s->tail + 1) % SYNC_MAX_WAITERS;
-        if (next_tail != s->head) {
-            s->waiters[s->tail] = current;
-            s->tail = next_tail;
-        }
-        current->wake_time_ms = ~0ULL;
-        current->state = TASK_SLEEPING;
-
-        spin_unlock_raw(&s->guard.lock);
-        irq_enable();
-
+    if (!m->locked) {
+        m->locked = 1;
+        m->owner = current;
+        current->sync_refs++;
+    } else {
+        if (m->owner == current) panic("Recursive mutex lock");
+        enqueue(&m->queue);
+        spin_unlock_raw(&m->guard.lock);
         schedule();
+        if (!current->wait_granted || m->owner != current) panic("Mutex wake without grant");
+        current->wait_granted = 0;
+        irq_restore(flags);
+        return;
     }
+    spin_unlock_raw(&m->guard.lock);
+    irq_restore(flags);
 }
-
-void sem_signal(semaphore_t *s) {
-    irq_disable();
+void mutex_unlock(mutex_t *m) {
+    unsigned long flags = irq_save();
+    spin_lock_raw(&m->guard.lock);
+    if (!m->locked || m->owner != current || !current->sync_refs) panic("Mutex owner mismatch");
+    current->sync_refs--;
+    m->owner = grant(&m->queue);
+    m->locked = m->owner != 0;
+    spin_unlock_raw(&m->guard.lock);
+    irq_restore(flags);
+}
+void sem_init(semaphore_t *s, int initial_count) {
+    if (initial_count < 0) panic("Negative semaphore count");
+    *s = (semaphore_t){.count = initial_count};
+}
+void sem_wait(semaphore_t *s) {
+    unsigned long flags = irq_save();
     spin_lock_raw(&s->guard.lock);
-
-    s->count++;
-    if (s->head != s->tail) {
-        struct task_struct *t = s->waiters[s->head];
-        s->head = (s->head + 1) % SYNC_MAX_WAITERS;
-        if (t && t->state == TASK_SLEEPING) {
-            t->state = TASK_RUNNING;
-        }
+    if (s->count > 0) {
+        s->count--;
+    } else {
+        enqueue(&s->queue);
+        spin_unlock_raw(&s->guard.lock);
+        schedule();
+        if (!current->wait_granted) panic("Semaphore wake without grant");
+        current->wait_granted = 0;
+        current->sync_refs--;
+        irq_restore(flags);
+        return;
     }
-
     spin_unlock_raw(&s->guard.lock);
-    irq_enable();
+    irq_restore(flags);
+}
+void sem_signal(semaphore_t *s) {
+    unsigned long flags = irq_save();
+    spin_lock_raw(&s->guard.lock);
+    if (!grant(&s->queue)) {
+        if (s->count == 0x7fffffff) panic("Semaphore overflow");
+        s->count++;
+    }
+    spin_unlock_raw(&s->guard.lock);
+    irq_restore(flags);
+}
+static int demo_busy;
+static int demo_enter(void) {
+    unsigned long flags = irq_save();
+    if (demo_busy) { irq_restore(flags); printf("Synchronization demo busy.\n"); return -1; }
+    demo_busy = 1;
+    current->sync_refs++;
+    irq_restore(flags);
+    return 0;
+}
+static void demo_leave(void) {
+    unsigned long flags = irq_save();
+    current->sync_refs--;
+    demo_busy = 0;
+    irq_restore(flags);
 }
 
 // ================ DEMO 1: RACE CONDITION VS MUTEX ================
@@ -125,6 +121,7 @@ static mutex_t test_mutex;
 static semaphore_t sync_done_sem;
 
 static void sync_worker(unsigned long id) {
+    (void)id;
     for (int i = 0; i < SYNC_ITERS; i++) {
         if (use_mutex_mode) {
             mutex_lock(&test_mutex);
@@ -145,6 +142,7 @@ static void sync_worker(unsigned long id) {
 }
 
 void sync_run_test(void) {
+    if (demo_enter()) return;
     int expected = SYNC_ITERS * 2;
     mutex_init(&test_mutex);
 
@@ -156,8 +154,9 @@ void sync_run_test(void) {
     use_mutex_mode = 0;
     sem_init(&sync_done_sem, 0);
 
-    copy_process(PF_KTHREAD, (unsigned long)&sync_worker, 1, 0);
-    copy_process(PF_KTHREAD, (unsigned long)&sync_worker, 2, 0);
+    if (copy_kernel_pair((unsigned long)sync_worker, 1, (unsigned long)sync_worker, 2)) {
+        printf("Worker allocation failed.\n"); demo_leave(); return;
+    }
 
     sem_wait(&sync_done_sem);
     sem_wait(&sync_done_sem);
@@ -170,8 +169,9 @@ void sync_run_test(void) {
     use_mutex_mode = 1;
     sem_init(&sync_done_sem, 0);
 
-    copy_process(PF_KTHREAD, (unsigned long)&sync_worker, 1, 0);
-    copy_process(PF_KTHREAD, (unsigned long)&sync_worker, 2, 0);
+    if (copy_kernel_pair((unsigned long)sync_worker, 1, (unsigned long)sync_worker, 2)) {
+        printf("Worker allocation failed.\n"); demo_leave(); return;
+    }
 
     sem_wait(&sync_done_sem);
     sem_wait(&sync_done_sem);
@@ -183,6 +183,7 @@ void sync_run_test(void) {
         printf("  2. With Mutex   : counter = \033[1;31m%d\033[0m / %d (FAIL)\n",
                shared_counter, expected);
     }
+    demo_leave();
 }
 
 // ========== DEMO 2: PRODUCER - CONSUMER (BOUNDED BUFFER) ==========
@@ -244,6 +245,7 @@ static void consumer_worker(unsigned long arg) {
 }
 
 void prodcons_run_test(void) {
+    if (demo_enter()) return;
     pc_in = 0;
     pc_out = 0;
     pc_sum_produced = 0;
@@ -257,8 +259,9 @@ void prodcons_run_test(void) {
     printf("\033[1;36m[PROD-CONS]\033[0m Bounded Buffer (%d slots), %d items via 3 Semaphores/Mutex...\n",
            PC_BUF_SIZE, PC_ITEMS);
 
-    copy_process(PF_KTHREAD, (unsigned long)&producer_worker, 0, 0);
-    copy_process(PF_KTHREAD, (unsigned long)&consumer_worker, 0, 0);
+    if (copy_kernel_pair((unsigned long)producer_worker, 0, (unsigned long)consumer_worker, 0)) {
+        printf("Worker allocation failed.\n"); demo_leave(); return;
+    }
 
     sem_wait(&pc_done_sem);
     sem_wait(&pc_done_sem);
@@ -270,4 +273,5 @@ void prodcons_run_test(void) {
         printf("  Result: Produced sum = %d, Consumed sum = %d (\033[1;31mFAIL\033[0m)\n",
                pc_sum_produced, pc_sum_consumed);
     }
+    demo_leave();
 }

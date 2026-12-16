@@ -1,5 +1,6 @@
 #include "user.h"
 #include "sys.h"
+#include "shell_parse.h"
 
 
 
@@ -68,8 +69,8 @@ static void u_print_ulong(unsigned long n) {
 }
 
 
-static void read_line(char *buf, int max_len) {
-    int idx = 0;
+static int read_line(char *buf, int max_len) {
+    int idx = 0, overflow = 0;
     while (1) {
         char c = call_sys_getc();
 
@@ -77,8 +78,9 @@ static void read_line(char *buf, int max_len) {
         if (c == '\r' || c == '\n') {
             buf[idx] = '\0';
             call_sys_write("\n");
-            return;
+            return overflow ? -1 : 0;
         }
+        if (overflow) continue;
 
         // Backspace (0x08) hoac DEL (0x7F)
         if (c == '\b' || c == 127) {
@@ -90,6 +92,7 @@ static void read_line(char *buf, int max_len) {
         }
 
         // Chi nhan ky tu in duoc
+        if (c >= 32 && c < 127 && idx == max_len - 1) { overflow = 1; continue; }
         if (c >= 32 && c < 127 && idx < max_len - 1) {
             buf[idx++] = c;
             u_putc(c);
@@ -118,42 +121,16 @@ static void run_fork_demo(void) {
 
 
 
-static int parse_args(char *cmd, char *argv[], int max_args) {
-    int argc = 0;
-    char *p = cmd;
-
-    while (*p && argc < max_args) {
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == '\0') break;
-        argv[argc++] = p;
-        while (*p && *p != ' ' && *p != '\t') p++;
-        if (*p) {
-            *p = '\0';
-            p++;
-        }
-    }
-    return argc;
-}
-
-static int u_atoi(const char *s) {
-    int val = 0;
-    int sign = 1;
-    if (*s == '-') {
-        sign = -1;
-        s++;
-    }
-    while (*s >= '0' && *s <= '9') {
-        val = val * 10 + (*s - '0');
-        s++;
-    }
-    return val * sign;
-}
-
-
-
 static void exec_command(char *cmd) {
     char *argv[16];
-    int argc = parse_args(cmd, argv, 16);
+    int argc = u_parse_args(cmd, argv, 16);
+    if (argc < 0) { call_sys_write("Error: too many arguments.\n"); return; }
+    unsigned long argument = 0;
+    int is_pid = argc && (!u_strcmp(argv[0], "kill") || !u_strcmp(argv[0], "stop") || !u_strcmp(argv[0], "cont"));
+    int is_sleep = argc && !u_strcmp(argv[0], "sleep");
+    if ((is_pid || is_sleep) && (argc != 2 || u_parse_unsigned(argv[1], is_pid ? 63UL : 0x7fffffffUL, &argument))) {
+        call_sys_write("Error: expected one valid nonnegative number within range.\n"); return;
+    }
     if (argc == 0) {
         return;
     }
@@ -219,7 +196,7 @@ static void exec_command(char *cmd) {
         if (argc < 2) {
             call_sys_write("Usage: kill <pid>\n");
         } else {
-            int pid = u_atoi(argv[1]);
+            int pid = (int)argument;
             if (call_sys_kill(pid) == 0) {
                 call_sys_write("Process terminated.\n");
             } else {
@@ -254,14 +231,19 @@ static void exec_command(char *cmd) {
             call_sys_write("Usage: cat <file>\n");
         } else {
             char buf[512];
-            int n = call_sys_fs_read(argv[1], buf, sizeof(buf) - 1);
-            if (n < 0) {
-             call_sys_write("Error: file not found.\n");
-            } else {
-             buf[n] = '\0';
-             call_sys_write(buf);
-         if (n > 0 && buf[n - 1] != '\n') call_sys_write("\n");
-}
+            unsigned long offset = 0;
+            char last = 0;
+            for (;;) {
+                int n = call_sys_fs_read_at(argv[1], buf, sizeof(buf), offset);
+                if (n < 0) { call_sys_write("Error: read failed.\n"); break; }
+                if (!n) {
+                    if (offset && last != '\n') call_sys_write("\n");
+                    break;
+                }
+                call_sys_write(buf);
+                last = buf[n - 1];
+                offset += (unsigned long)n;
+            }
         }
 
     } else if (u_strcmp(argv[0], "write") == 0) {
@@ -275,6 +257,7 @@ static void exec_command(char *cmd) {
                 while (*s && pos < 254) text[pos++] = *s++;
                 if (i < argc - 1 && pos < 254) text[pos++] = ' ';
             }
+            if (pos >= 254) { call_sys_write("Error: write text too long.\n"); return; }
             text[pos] = '\0';
             if (call_sys_fs_write(argv[1], text, pos) < 0) {
                 call_sys_write("Error: write failed.\n");
@@ -295,14 +278,14 @@ static void exec_command(char *cmd) {
         if (argc < 2) {
             call_sys_write(CLR_YELLOW "Usage: sleep <ms>\n" CLR_RESET);
         } else {
-            int ms = u_atoi(argv[1]);
+            unsigned long ms = argument;
             if (ms > 0) call_sys_sleep((unsigned long)ms);
         }
 
     } else if (u_strcmp(argv[0], "stop") == 0) {
         if (argc < 2) {
             call_sys_write(CLR_YELLOW "Usage: stop <pid>\n" CLR_RESET);
-        } else if (call_sys_stop(u_atoi(argv[1])) == 0) {
+        } else if (call_sys_stop((int)argument) == 0) {
             call_sys_write(CLR_GREEN "[OK] Process stopped.\n" CLR_RESET);
         } else {
             call_sys_write(CLR_RED "[ERR] Cannot stop PID.\n" CLR_RESET);
@@ -311,11 +294,31 @@ static void exec_command(char *cmd) {
     } else if (u_strcmp(argv[0], "cont") == 0) {
         if (argc < 2) {
             call_sys_write(CLR_YELLOW "Usage: cont <pid>\n" CLR_RESET);
-        } else if (call_sys_cont(u_atoi(argv[1])) == 0) {
+        } else if (call_sys_cont((int)argument) == 0) {
             call_sys_write(CLR_GREEN "[OK] Process resumed.\n" CLR_RESET);
         } else {
             call_sys_write(CLR_RED "[ERR] Process is not stopped.\n" CLR_RESET);
         }
+#ifdef RPIOS_TEST
+    } else if (u_strcmp(argv[0], "mkbig") == 0) {
+        extern void user_make_big_file(void); user_make_big_file();
+    } else if (u_strcmp(argv[0], "regression") == 0) {
+        call_sys_regression(1);
+    } else if (u_strcmp(argv[0], "dmatimeout") == 0) {
+        call_sys_dma_test_mode(1);
+    } else if (u_strcmp(argv[0], "dmacorrupt") == 0) {
+        call_sys_dma_test_mode(4);
+    } else if (u_strcmp(argv[0], "dmaerror") == 0) {
+        call_sys_dma_test_mode(2);
+    } else if (u_strcmp(argv[0], "dmaoffline") == 0) {
+        call_sys_dma_test_mode(8);
+    } else if (u_strcmp(argv[0], "selftest") == 0) {
+        extern void user_run_tests(void); user_run_tests();
+    } else if (u_strcmp(argv[0], "faulttest") == 0) {
+        extern void user_fault_tests(void); user_fault_tests();
+    } else if (u_strcmp(argv[0], "stress") == 0) {
+        extern void user_stress_tests(void); user_stress_tests();
+#endif
     } else if (u_strcmp(argv[0], "dmatest") == 0) {
         call_sys_dma_test();
     } else if (u_strcmp(argv[0], "sync") == 0) {
@@ -352,10 +355,17 @@ void user_process(void) {
     char cmd[128];
 
     print_banner();
+#ifdef RPIOS_TEST
+    extern void user_run_tests(void);
+    user_run_tests();
+#endif
 
     while (1) {
         call_sys_write(CLR_GREEN "root@rpi4" CLR_RESET ":" CLR_BLUE "~" CLR_RESET "$ ");
-        read_line(cmd, sizeof(cmd));
+        if (read_line(cmd, sizeof(cmd))) {
+            call_sys_write("Error: input too long; command discarded.\n");
+            continue;
+        }
         exec_command(cmd);
     }
 }

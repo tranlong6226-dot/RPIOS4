@@ -2,7 +2,9 @@
 
 
 
-#define VA_START            0xffff000000000000
+#ifndef VA_START
+#define VA_START            0xffff000000000000UL
+#endif
 
 #define PHYS_MEMORY_SIZE    0x100000000
 
@@ -41,10 +43,25 @@ void set_pgd(unsigned long pgd);
 
 unsigned long allocate_kernel_page();
 unsigned long allocate_user_page(struct task_struct *task, unsigned long va);
-void map_page(struct task_struct *task, unsigned long va, unsigned long page);
+unsigned long allocate_user_page_flags(struct task_struct *task, unsigned long va, unsigned long permissions);
+int map_page(struct task_struct *task, unsigned long va, unsigned long page);
+int map_page_flags(struct task_struct *task, unsigned long va, unsigned long page, unsigned long permissions);
+void destroy_address_space(struct task_struct *task);
+int copy_from_user(void *dst, const void *src, unsigned long n);
+int copy_to_user(void *dst, const void *src, unsigned long n);
+int copy_string_from_user(char *dst, const char *src, unsigned long cap);
 int do_mem_abort(unsigned long addr, unsigned long esr);
 int copy_virt_memory(struct task_struct *dst);
 void print_mem_info(void);
+void memory_init(unsigned long base, unsigned long size);
+unsigned long memory_used_pages(void);
+unsigned int memory_page_generation(unsigned long page);
+int memory_free_checked(unsigned long page, unsigned int generation);
+void memory_set_owner(unsigned long page, const struct task_struct *owner);
+int memory_free_owned(unsigned long page, unsigned int generation, const struct task_struct *owner);
+#ifdef RPIOS_TEST
+void memory_fail_after(long count);
+#endif
 
 
 

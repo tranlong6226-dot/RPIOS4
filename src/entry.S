@@ -159,7 +159,12 @@ el0_sync:
 	b.eq	el0_svc
 	cmp	x24, #ESR_ELx_EC_DABT_LOW
 	b.eq	el0_da
-	handle_invalid_entry 0, SYNC_ERROR
+    mov x0, #SYNC_ERROR
+    mov x1, x25
+    ldr x2, [sp, #256]
+    bl show_invalid_entry_message
+    bl exit_process
+    b err_hang
 
 sc_nr	.req	x25
 scno	.req	x26
@@ -178,17 +183,18 @@ el0_svc:
 	b	ret_from_syscall
 
 el0_da:
-	bl	irq_enable
-	mrs	x0, far_el1
-	mrs	x1, esr_el1
+    /* IRQ masked: preserve fault registers, no nested schedule during mapping. */
+    mrs x24, far_el1
+    mov x0, x24
+    mov x1, x25
 	bl	do_mem_abort
 	cmp	x0, 0
 	beq	1f
-	mov	x0, #DATA_ABORT_ERROR
-	mrs	x1, esr_el1
-	mrs	x2, elr_el1
-	bl	show_invalid_entry_message
-	bl	exit_process
+    mov x0, x25
+    mov x1, x24
+    ldr x2, [sp, #256]
+    bl show_data_abort_message
+    bl exit_process
 	b	err_hang
 1:
 	bl	irq_disable
@@ -196,7 +202,8 @@ el0_da:
 
 
 ni_sys:
-	handle_invalid_entry 0, SYSCALL_ERROR
+    mov x0, #-38
+    b ret_from_syscall
 
 ret_from_syscall:
 	bl	irq_disable
@@ -207,8 +214,9 @@ ret_from_syscall:
 ret_from_fork:
 	bl	schedule_tail
 	cbz	x19, ret_to_user
-	mov	x0, x20
-	blr	x19
+    bl irq_enable
+    mov x0, x20
+    blr x19
 ret_to_user:
 	bl	irq_disable
 	kernel_exit 0

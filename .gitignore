@@ -4,3 +4,6 @@
 *.img
 build/
 .vscode/
+.tools/
+artifacts/
+__pycache__/

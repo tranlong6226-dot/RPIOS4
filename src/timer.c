@@ -1,7 +1,7 @@
 #include "printf.h"
 #include "peripherals/timer.h"
 #include "peripherals/irq.h"
-#include "peripherals/aux.h"
+#include "peripherals/uart_aux.h"
 #include "sche.h"
 
 const u32 interval_1 = 200000;
@@ -21,9 +21,12 @@ void timer_init() {
 }
 
 void handle_timer_1() {
+    REGS_TIMER->control_status = SYS_TIMER_IRQ_1;
     cur_val_1 += interval_1;
+    u32 now = REGS_TIMER->counter_lo;
+    if ((int32_t)(cur_val_1 - now) <= 0)
+        cur_val_1 = now + interval_1;
     REGS_TIMER->compare[1] = cur_val_1;
-    REGS_TIMER->control_status |= SYS_TIMER_IRQ_1;
 
 
 
@@ -31,9 +34,12 @@ void handle_timer_1() {
 }
 
 void handle_timer_3() {
+    REGS_TIMER->control_status = SYS_TIMER_IRQ_3;
     cur_val_3 += interval_3;
+    u32 now = REGS_TIMER->counter_lo;
+    if ((int32_t)(cur_val_3 - now) <= 0)
+        cur_val_3 = now + interval_3;
     REGS_TIMER->compare[3] = cur_val_3;
-    REGS_TIMER->control_status |= SYS_TIMER_IRQ_3;
 
     //printf("Timer 3 received.\n");
 }
@@ -55,7 +61,7 @@ u64 timer_get_ticks() {
 void timer_sleep(u32 ms) {
     u64 start = timer_get_ticks();
 
-    while(timer_get_ticks() < start + (ms * 1000)) {
+    while(timer_get_ticks() < start + ((u64)ms * 1000)) {
 
     }
 }

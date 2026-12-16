@@ -7,7 +7,9 @@ memzero:
 
 .globl set_pgd
 set_pgd:
+    dsb ishst
     msr ttbr0_el1, x0
+    isb
     tlbi vmalle1is
     DSB ISH
     isb

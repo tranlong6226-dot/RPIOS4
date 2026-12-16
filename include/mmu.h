@@ -23,6 +23,12 @@
 #define MMU_FLAGS               (MM_TYPE_BLOCK | (MT_NORMAL_NC << 2) | MM_ACCESS)
 #define MMU_DEVICE_FLAGS        (MM_TYPE_BLOCK | (MT_DEVICE_nGnRnE << 2) | MM_ACCESS)
 #define MMU_PTE_FLAGS           (MM_TYPE_PAGE | (MT_NORMAL_NC << 2) | MM_ACCESS | MM_ACCESS_PERMISSION)
+#define MM_PTE_RO               (1UL << 7)
+#define MM_PTE_PXN              (1UL << 53)
+#define MM_PTE_UXN              (1UL << 54)
+#define USER_RX                 (MM_PTE_RO | MM_PTE_PXN)
+#define USER_RO                 (MM_PTE_RO | MM_PTE_PXN | MM_PTE_UXN)
+#define USER_RW                 (MM_PTE_PXN | MM_PTE_UXN)
 
 #define TCR_T0SZ                (64 - 48)
 #define TCR_T1SZ                ((64 - 48) << 16)

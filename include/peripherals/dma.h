@@ -13,6 +13,7 @@
 #define DMA_CS_WAIT_FOR_OUTSTANDING_WRITES  (1U << 28)
 #define DMA_CS_PANIC_PRIORITY(x)            (((x) & 0xFU) << 20)
 #define DMA_CS_PRIORITY(x)                  (((x) & 0xFU) << 16)
+#define DMA_CS_WAITING_WRITES               (1U << 6)
 #define DMA_CS_ERROR                        (1U << 8)
 #define DMA_CS_INT                          (1U << 2)
 #define DMA_CS_END                          (1U << 1)
@@ -41,5 +42,14 @@ struct dma_control_block {
 struct dma_channel_regs {
     unsigned int cs;
     unsigned int conblk_ad;
-    struct dma_control_block cb;
+    unsigned int transfer_info, source_ad, dest_ad, txfr_len, stride, nextconbk, debug;
 };
+_Static_assert(__builtin_offsetof(struct dma_channel_regs, debug) == 0x20, "DMA debug offset");
+#ifdef HOST_TEST
+extern volatile struct dma_channel_regs host_dma_regs;
+extern volatile unsigned int host_dma_enable;
+#undef DMA_CHANNEL_REGS
+#undef DMA_ENABLE_REG
+#define DMA_CHANNEL_REGS(ch) (&host_dma_regs)
+#define DMA_ENABLE_REG host_dma_enable
+#endif
