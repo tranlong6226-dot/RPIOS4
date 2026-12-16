@@ -101,3 +101,15 @@ call_sys_dma_test:
     mov w8, #SYS_DMA_TEST_NUMBER
     svc #0
     ret
+
+.globl call_sys_sync_test
+call_sys_sync_test:
+    mov w8, #SYS_SYNC_TEST_NUMBER
+    svc #0
+    ret
+
+.globl call_sys_prodcons_test
+call_sys_prodcons_test:
+    mov w8, #SYS_PRODCONS_TEST_NUMBER
+    svc #0
+    ret

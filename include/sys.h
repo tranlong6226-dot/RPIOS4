@@ -1,6 +1,6 @@
 #pragma once
 
-#define __NR_syscalls           17
+#define __NR_syscalls           19
 
 #define SYS_WRITE_NUMBER        0
 #define SYS_FORK_NUMBER         1
@@ -21,6 +21,9 @@
 #define SYS_STOP_NUMBER         14
 #define SYS_CONT_NUMBER         15
 #define SYS_DMA_TEST_NUMBER     16
+
+#define SYS_SYNC_TEST_NUMBER      17
+#define SYS_PRODCONS_TEST_NUMBER  18
 // Cập nhật __NR_syscalls = 17 (lớn hơn số cuối 1 đơn vị)
 
 #ifndef __ASSEMBLER__
@@ -60,6 +63,9 @@ int call_sys_cont(int pid);
 
 void sys_dma_test(void);
 void call_sys_dma_test(void);
+
+void call_sys_sync_test(void);
+void call_sys_prodcons_test(void);
 
 
 #endif

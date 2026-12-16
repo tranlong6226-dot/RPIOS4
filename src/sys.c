@@ -7,6 +7,7 @@
 #include "ramfs.h"
 #include "timer.h"
 #include "dma.h"
+#include "sync.h"
 
 void sys_write(char *buf) {
     printf(buf);
@@ -76,6 +77,14 @@ void sys_dma_test(void) {
     dma_run_test();
 }
 
+void sys_sync_test(void) {
+    sync_run_test();
+}
+
+void sys_prodcons_test(void) {
+    prodcons_run_test();
+}
+
 void *const sys_call_table[] = {
     sys_write,
     sys_fork,
@@ -93,7 +102,7 @@ void *const sys_call_table[] = {
     sys_sleep,      // 13
     sys_stop,       // 14
     sys_cont,
-    sys_dma_test
-
-
+    sys_dma_test,       // 16
+    sys_sync_test,      // 17
+    sys_prodcons_test
 };

@@ -182,6 +182,10 @@ static void exec_command(char *cmd) {
     call_sys_write("  " CLR_CYAN "write <file> <tx> " CLR_RESET "- Write text to file\n");
     call_sys_write("  " CLR_CYAN "cat <file>        " CLR_RESET "- Print file contents\n");
     call_sys_write("  " CLR_CYAN "rm <file>         " CLR_RESET "- Delete file and free RAM page\n\n");
+
+    call_sys_write(CLR_YELLOW "\n[Synchronization]\n" CLR_RESET);
+    call_sys_write("  \033[1;36msync\033[0m          - Demo Race Condition vs Blocking Mutex\n");
+    call_sys_write("  \033[1;36mprodcons\033[0m      - Demo Producer-Consumer (3 Semaphores)\n");
     
 
     } else if (u_strcmp(argv[0], "clear") == 0) {
@@ -314,6 +318,10 @@ static void exec_command(char *cmd) {
         }
     } else if (u_strcmp(argv[0], "dmatest") == 0) {
         call_sys_dma_test();
+    } else if (u_strcmp(argv[0], "sync") == 0) {
+        call_sys_sync_test();
+    } else if (u_strcmp(argv[0], "prodcons") == 0) {
+        call_sys_prodcons_test();
     } else {
         call_sys_write("Unknown command: ");
         call_sys_write(argv[0]);
