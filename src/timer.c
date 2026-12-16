@@ -59,3 +59,15 @@ void timer_sleep(u32 ms) {
 
     }
 }
+
+unsigned long timer_get_uptime_ms(void) {
+    unsigned int hi = REGS_TIMER->counter_hi;
+    unsigned int lo = REGS_TIMER->counter_lo;
+    // Tránh đọc lệch khi counter_lo vừa tràn sang counter_hi
+    if (hi != REGS_TIMER->counter_hi) {
+        hi = REGS_TIMER->counter_hi;
+        lo = REGS_TIMER->counter_lo;
+    }
+    unsigned long ticks = ((unsigned long)hi << 32) | lo;
+    return ticks / 1000; // 1 MHz -> chia 1000 ra millisecond
+}

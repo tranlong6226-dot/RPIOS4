@@ -157,6 +157,8 @@ el0_sync:
 	lsr	x24, x25, #ESR_ELx_EC_SHIFT
 	cmp	x24, #ESR_ELx_EC_SVC64
 	b.eq	el0_svc
+	cmp	x24, #ESR_ELx_EC_DABT_LOW
+	b.eq	el0_da
 	handle_invalid_entry 0, SYNC_ERROR
 
 sc_nr	.req	x25
@@ -174,6 +176,25 @@ el0_svc:
 	ldr	x16, [stbl, scno, lsl #3]
 	blr	x16
 	b	ret_from_syscall
+
+el0_da:
+	bl	irq_enable
+	mrs	x0, far_el1
+	mrs	x1, esr_el1
+	bl	do_mem_abort
+	cmp	x0, 0
+	beq	1f
+	mov	x0, #DATA_ABORT_ERROR
+	mrs	x1, esr_el1
+	mrs	x2, elr_el1
+	bl	show_invalid_entry_message
+	bl	exit_process
+	b	err_hang
+1:
+	bl	irq_disable
+	kernel_exit 0
+
+
 ni_sys:
 	handle_invalid_entry 0, SYSCALL_ERROR
 

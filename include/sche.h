@@ -12,9 +12,14 @@
 
     #define TASK_RUNNING        0
     #define TASK_ZOMBIE         1
+    #define TASK_SLEEPING       2
+    #define TASK_STOPPED        3
+
 
 
     #define PF_KTHREAD          0x00000002
+
+    #define MAX_PROCESS_PAGES 16
 
 
 
@@ -38,14 +43,28 @@
         unsigned long pc;
     };
 
+    struct user_page {
+        unsigned long phys_addr;
+        unsigned long virt_addr;
+    };
+
+    struct mm_struct {
+        unsigned long pgd;
+        int user_pages_count;
+        struct user_page user_pages[MAX_PROCESS_PAGES];
+        int kernel_pages_count;
+        unsigned long kernel_pages[MAX_PROCESS_PAGES];
+    };
+
     struct task_struct {
         struct cpu_context cpu_context;
         long state;
         long counter;
         long priority;
-        long preempt_count;
-        unsigned long stack;       
+        long preempt_count;    
         unsigned long flags;
+        struct mm_struct mm;
+        unsigned long wake_time_ms;
     };
 
     extern void sched_init(void);
@@ -56,10 +75,20 @@
     extern void switch_to(struct task_struct *next);
     extern void cpu_switch_to(struct task_struct *prev, struct task_struct *next);
     extern void schedule_tail(void);
+    extern void exit_process(void);
+
+
+    void sleep_process(unsigned long ms);
+    int stop_process(int pid);
+    int cont_process(int pid);
+
+    void print_task_info(void);
+
+    int kill_process(int pid);
 
     #define INIT_TASK \
-        { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
-        0, 0, 1, 0 \
-        }
-
+    { {0,0,0,0,0,0,0,0,0,0,0,0,0}, \
+       0, 0, 1, 0, PF_KTHREAD, \
+    { 0, 0, {{0}}, 0, {0} } \
+}
     #endif

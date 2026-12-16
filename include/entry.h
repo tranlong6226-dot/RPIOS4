@@ -25,6 +25,8 @@
 #define SYNC_ERROR          16
 #define SYSCALL_ERROR       17
 
+#define DATA_ABORT_ERROR    18
+
 #define S_X0                0
 //stack frame size
 #define S_FRAME_SIZE			272
