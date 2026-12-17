@@ -1,25 +1,18 @@
 RPI_VERSION ?= 4
 ARMGNU ?= aarch64-none-elf
 BOOTMNT ?= /media/long/system-boot
-PYTHON ?= python3
-HOSTCC ?= gcc
-TEST ?= 0
-VARIANT := $(if $(filter 1,$(TEST)),test,release)
-BUILD_DIR := build/$(VARIANT)
-IMAGE := $(if $(filter 1,$(TEST)),kernel8-test.img,kernel8.img)
+BUILD_DIR := build/release
+IMAGE := kernel8.img
 COPS := -DRPI_VERSION=$(RPI_VERSION) -Wall -Wextra -Werror -Wno-unused-parameter \
         -O2 -g -ffreestanding -fno-builtin -fno-stack-protector -fno-pie \
         -fno-asynchronous-unwind-tables -fno-unwind-tables -fstack-usage \
         -Iinclude -mgeneral-regs-only
-ifeq ($(TEST),1)
-COPS += -DRPIOS_TEST
-endif
 C_FILES := $(wildcard src/*.c)
 ASM_FILES := $(wildcard src/*.S)
 OBJ_FILES := $(patsubst src/%.c,$(BUILD_DIR)/%_c.o,$(C_FILES)) \
              $(patsubst src/%.S,$(BUILD_DIR)/%_s.o,$(ASM_FILES))
 .DEFAULT_GOAL := all
-.PHONY: all clean deploy armstub deploy-armstub host-test
+.PHONY: all clean deploy armstub deploy-armstub
 all: $(IMAGE)
 $(BUILD_DIR)/%_c.o: src/%.c Makefile
 	mkdir -p "$(@D)"
@@ -51,7 +44,5 @@ deploy-armstub: armstub
 	test -d "$(BOOTMNT)"
 	cp armstub-new.bin "$(BOOTMNT)/armstub-new.bin"
 	sync
-host-test:
-	$(PYTHON) scripts/test_host.py --cc "$(HOSTCC)"
 clean:
-	rm -rf build kernel8.img kernel8-test.img
+	rm -rf build kernel8.img

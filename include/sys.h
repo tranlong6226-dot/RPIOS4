@@ -61,18 +61,14 @@ void call_sys_sleep(unsigned long ms);
 int call_sys_stop(int pid);
 int call_sys_cont(int pid);
 
-void sys_dma_test(unsigned long mode);
+void sys_dma_test(void);
 void call_sys_dma_test(void);
-#ifdef RPIOS_TEST
-void call_sys_dma_test_mode(unsigned long mode);
-void call_sys_regression(unsigned long mode);
-#endif
 
 void call_sys_sync_test(void);
 void call_sys_prodcons_test(void);
 int sys_fs_read_at(const char *name, char *buf, int capacity, unsigned long offset);
 int call_sys_fs_read_at(const char *name, char *buf, int capacity, unsigned long offset);
-void sys_sync_test(unsigned long mode);
+void sys_sync_test(void);
 void sys_prodcons_test(void);
 
 

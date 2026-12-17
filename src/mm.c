@@ -10,15 +10,6 @@
 static unsigned char mem_map[PAGING_PAGES];
 static unsigned long usable_pages;
 static unsigned long used_pages;
-#ifdef RPIOS_TEST
-static unsigned int page_generation[PAGING_PAGES];
-static unsigned int page_owner[PAGING_PAGES];
-static unsigned int owner_tag(const struct task_struct *owner) {
-    return owner ? (unsigned int)(((unsigned long)owner - VA_START) >> 3) : ~0U;
-}
-static long fail_after = -1;
-void memory_fail_after(long count) { fail_after = count; }
-#endif
 
 void memory_init(unsigned long base, unsigned long size) {
     if (base > LOW_MEMORY || size <= LOW_MEMORY - base) panic("No usable ARM RAM");
@@ -28,61 +19,11 @@ void memory_init(unsigned long base, unsigned long size) {
     usable_pages = (end - LOW_MEMORY) / PAGE_SIZE;
     used_pages = 0;
 }
-unsigned long memory_used_pages(void) {
-    unsigned long flags = irq_save();
-    unsigned long result = used_pages;
-    irq_restore(flags);
-    return result;
-}
-unsigned int memory_page_generation(unsigned long page) {
-#ifdef RPIOS_TEST
-    if (page >= VA_START) page -= VA_START;
-    if (page < LOW_MEMORY || page >= LOW_MEMORY + usable_pages * PAGE_SIZE) return 0;
-    return page_generation[(page - LOW_MEMORY) / PAGE_SIZE];
-#else
-    (void)page;
-    return 0;
-#endif
-}
-void memory_set_owner(unsigned long p, const struct task_struct *owner) {
-#ifdef RPIOS_TEST
-    if (p >= VA_START) p -= VA_START;
-    unsigned long flags = irq_save();
-    if (p < LOW_MEMORY || p >= LOW_MEMORY + usable_pages * PAGE_SIZE || (p & (PAGE_SIZE - 1))) panic("Invalid page owner assignment");
-    page_owner[(p - LOW_MEMORY) / PAGE_SIZE] = owner_tag(owner);
-    irq_restore(flags);
-#else
-    (void)p; (void)owner;
-#endif
-}
-int memory_free_owned(unsigned long p, unsigned int generation, const struct task_struct *owner) {
-    unsigned long flags = irq_save();
-#ifdef RPIOS_TEST
-    unsigned long pa = p >= VA_START ? p - VA_START : p;
-    if (pa < LOW_MEMORY || pa >= LOW_MEMORY + usable_pages * PAGE_SIZE ||
-        (pa & (PAGE_SIZE - 1)) || page_owner[(pa - LOW_MEMORY)/PAGE_SIZE] != owner_tag(owner)) {
-        irq_restore(flags); return -1;
-    }
-#else
-    (void)owner;
-#endif
-    int result = memory_free_checked(p, generation);
-    irq_restore(flags);
-    return result;
-}
 unsigned long get_free_page(void) {
     unsigned long flags = irq_save();
-#ifdef RPIOS_TEST
-    if (fail_after == 0) { irq_restore(flags); return 0; }
-    if (fail_after > 0) fail_after--;
-#endif
     for (unsigned long i = 0; i < usable_pages; i++) if (!mem_map[i]) {
         mem_map[i] = 1;
         used_pages++;
-#ifdef RPIOS_TEST
-        if (!++page_generation[i]) ++page_generation[i];
-        page_owner[i] = owner_tag(current);
-#endif
         unsigned long page = LOW_MEMORY + i * PAGE_SIZE;
         irq_restore(flags);
         memzero(page + VA_START, PAGE_SIZE);
@@ -91,27 +32,16 @@ unsigned long get_free_page(void) {
     irq_restore(flags);
     return 0;
 }
-int memory_free_checked(unsigned long p, unsigned int generation) {
+void free_page(unsigned long p) {
     if (p >= VA_START) p -= VA_START;
     unsigned long flags = irq_save();
-    if (p < LOW_MEMORY || p >= LOW_MEMORY + usable_pages * PAGE_SIZE || (p & (PAGE_SIZE - 1))) {
-        irq_restore(flags); return -1;
-    }
+    if (p < LOW_MEMORY || p >= LOW_MEMORY + usable_pages * PAGE_SIZE ||
+        (p & (PAGE_SIZE - 1))) panic("Invalid page free");
     unsigned long i = (p - LOW_MEMORY) / PAGE_SIZE;
-    if (!mem_map[i]) { irq_restore(flags); return -1; }
-#ifdef RPIOS_TEST
-    if (generation != page_generation[i]) { irq_restore(flags); return -1; }
-    page_owner[i] = 0;
-#else
-    (void)generation;
-#endif
+    if (!mem_map[i]) panic("Double page free");
     mem_map[i] = 0;
     used_pages--;
     irq_restore(flags);
-    return 0;
-}
-void free_page(unsigned long p) {
-    if (memory_free_checked(p, memory_page_generation(p))) panic("Invalid/double page free");
 }
 
 unsigned long allocate_kernel_page()
@@ -160,8 +90,6 @@ int map_page_flags(struct task_struct *task, unsigned long va, unsigned long pag
         unsigned long pa = get_free_page();
         if (!pa) goto fail;
         mm->pgd = pa;
-        memory_set_owner(pa, task);
-        mm->kernel_generations[mm->kernel_pages_count] = memory_page_generation(pa);
         mm->kernel_pages[mm->kernel_pages_count++] = pa;
     }
     unsigned long table_pa = mm->pgd;
@@ -172,8 +100,6 @@ int map_page_flags(struct task_struct *task, unsigned long va, unsigned long pag
             if (mm->kernel_pages_count >= MAX_PROCESS_PAGES) goto fail;
             unsigned long pa = get_free_page();
             if (!pa) goto fail;
-            memory_set_owner(pa, task);
-            mm->kernel_generations[mm->kernel_pages_count] = memory_page_generation(pa);
             mm->kernel_pages[mm->kernel_pages_count++] = pa;
             *entry = pa | MM_TYPE_PAGE_TABLE;
             created_entries[created++] = entry;
@@ -183,9 +109,8 @@ int map_page_flags(struct task_struct *task, unsigned long va, unsigned long pag
     unsigned long *pte = (unsigned long *)(table_pa + VA_START);
     unsigned long idx = (va >> PAGE_SHIFT) & (PTRS_PER_TABLE - 1);
     if (pte[idx]) goto fail; /* no replacement or duplicate tracking */
-    memory_set_owner(page, task);
     pte[idx] = page | MMU_PTE_FLAGS | permissions;
-    mm->user_pages[mm->user_pages_count++] = (struct user_page){page, va, permissions, memory_page_generation(page)};
+    mm->user_pages[mm->user_pages_count++] = (struct user_page){page, va, permissions};
     memory_barrier();
     irq_restore(flags);
     return 0;
@@ -197,8 +122,7 @@ fail:
     while (mm->kernel_pages_count > original_count) {
         unsigned long pa = mm->kernel_pages[--mm->kernel_pages_count];
         mm->kernel_pages[mm->kernel_pages_count] = 0;
-        if (memory_free_owned(pa, mm->kernel_generations[mm->kernel_pages_count], task)) panic("Stale table page");
-        mm->kernel_generations[mm->kernel_pages_count] = 0;
+        free_page(pa);
     }
     mm->pgd = original_pgd;
     irq_restore(flags);
@@ -209,15 +133,13 @@ fail:
 void destroy_address_space(struct task_struct *task)
 {
     struct mm_struct *mm = &task->mm;
-#ifndef HOST_TEST
     unsigned long active;
     __asm__ volatile("mrs %0, ttbr0_el1" : "=r"(active));
     if (mm->pgd && (active & PAGE_MASK) == mm->pgd) panic("Destroy active address space");
-#endif
     for (int i = 0; i < mm->user_pages_count; i++)
-        if (memory_free_owned(mm->user_pages[i].phys_addr, mm->user_pages[i].generation, task)) panic("Stale user page");
+        free_page(mm->user_pages[i].phys_addr);
     for (int i = 0; i < mm->kernel_pages_count; i++)
-        if (memory_free_owned(mm->kernel_pages[i], mm->kernel_generations[i], task)) panic("Stale table page");
+        free_page(mm->kernel_pages[i]);
     mm->pgd = 0;
     mm->user_pages_count = 0;
     mm->kernel_pages_count = 0;

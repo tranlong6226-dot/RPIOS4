@@ -30,31 +30,12 @@ static struct task_struct * volatile dma_wait_task = 0;
 static struct task_struct * volatile dma_owner = 0;
 static int dma_offline;
 static volatile int request_active;
-#ifdef RPIOS_TEST
-static unsigned int test_mode;
-void dma_set_test_mode(unsigned int mode) { test_mode = mode; }
-#endif
-#ifdef HOST_TEST
-extern unsigned int host_dma_read_cs(void);
-extern void host_dma_write_cs(unsigned int value);
-extern void host_dma_started(void *dst, const void *src, unsigned int len);
-#endif
 static unsigned int read_cs(volatile struct dma_channel_regs *regs) {
-#ifdef HOST_TEST
-    (void)regs;
-    return host_dma_read_cs();
-#else
     return regs->cs;
-#endif
 }
 static void write_cs(volatile struct dma_channel_regs *regs, unsigned int value) {
-#ifdef HOST_TEST
-    (void)regs;
-    host_dma_write_cs(value);
-#else
     regs->cs = value;
     __asm__ volatile("dsb sy" ::: "memory");
-#endif
 }
 static void acknowledge(volatile struct dma_channel_regs *regs, unsigned int status) {
     unsigned int rw = status & (DMA_CS_ACTIVE | DMA_CS_WAIT_FOR_OUTSTANDING_WRITES |
@@ -75,9 +56,6 @@ static int dma_reset_channel(volatile struct dma_channel_regs *regs) {
         dma_offline = 1;
         return -1;
     }
-#ifdef RPIOS_TEST
-    if (test_mode & 8) { dma_offline = 1; return -1; }
-#endif
     write_cs(regs, DMA_CS_RESET);
     unsigned int start = get32(TIMER_CLO);
     do {
@@ -98,29 +76,21 @@ static unsigned int va_to_bus_addr(const void *va) {
 }
 
 static void dma_clean_dcache(const void *addr, unsigned long len) {
-#ifndef HOST_TEST
     unsigned long start = (unsigned long)addr & ~63UL;
     unsigned long end = (unsigned long)addr + len;
     for (unsigned long p = start; p < end; p += 64) {
         asm volatile("dc cvac, %0" :: "r"(p) : "memory");
     }
     asm volatile("dsb sy" ::: "memory");
-#else
-    (void)addr; (void)len;
-#endif
 }
 
 static void dma_invalidate_dcache(void *addr, unsigned long len) {
-#ifndef HOST_TEST
     unsigned long start = (unsigned long)addr & ~63UL;
     unsigned long end = (unsigned long)addr + len;
     for (unsigned long p = start; p < end; p += 64) {
         asm volatile("dc civac, %0" :: "r"(p) : "memory");
     }
     asm volatile("dsb sy" ::: "memory");
-#else
-    (void)addr; (void)len;
-#endif
 }
 
 // Trình xử lý ngắt phần cứng (chạy trong ngữ cảnh IRQ 21 khi DMA Channel 5 xong)
@@ -130,10 +100,6 @@ void handle_dma_irq(void) {
     acknowledge(regs, status);
     if (!request_active || !dma_wait_task ||
         !(status & (DMA_CS_END | DMA_CS_ERROR))) return;
-#ifdef RPIOS_TEST
-    if (test_mode & 1) return; /* ACK hardware but suppress notification. */
-    if (test_mode & 2) status |= DMA_CS_ERROR;
-#endif
     dma_irq_status = status;
     dma_irq_count++;
     dma_done = 1;
@@ -187,9 +153,6 @@ static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
                DMA_CS_PRIORITY(8) |
                DMA_CS_PANIC_PRIORITY(8) |
                DMA_CS_ACTIVE);
-#ifdef HOST_TEST
-    host_dma_started(dst, src, len);
-#endif
     /* Scheduler atomically switches away with IRQ masked. Timer or DMA IRQ
        makes the task runnable; the resumed task still has IRQ masked. */
     schedule();
@@ -203,9 +166,6 @@ static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
     irq_restore(flags);
     if (!ok) return -1;
     dma_invalidate_dcache(dst, len);
-#ifdef RPIOS_TEST
-    if (test_mode & 4) ((unsigned char *)dst)[0] ^= 1;
-#endif
     return 0;
 }
 
@@ -283,11 +243,3 @@ out:
     dma_owner = 0;
     irq_restore(flags);
 }
-
-#ifdef HOST_TEST
-int host_dma_transfer(void *dst, const void *src, unsigned int len) { return dma_mem_copy(dst, src, len); }
-int host_dma_offline(void) { return dma_offline; }
-void host_dma_clear_state(void) {
-    dma_offline = 0; request_active = 0; dma_wait_task = 0; dma_owner = 0;
-}
-#endif

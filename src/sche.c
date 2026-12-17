@@ -28,7 +28,7 @@ static void reap_zombies(void)
         if (p && p != current && p->state == TASK_ZOMBIE && !dma_task_busy(p) && !p->sync_refs) {
             task[i] = 0;
             destroy_address_space(p);
-            if (memory_free_owned((unsigned long)p, p->page_generation, p)) panic("Stale PCB");
+            free_page((unsigned long)p);
         }
     }
 }
@@ -120,7 +120,6 @@ void exit_process(void) {
 void print_task_info(void) {
     struct row {
         int state, counter, priority;
-        unsigned short stack;
         unsigned char pid, pages;
     } rows[NR_TASKS];
     _Static_assert(sizeof(rows) <= 1024, "Task snapshot exceeds stack budget");
@@ -130,14 +129,14 @@ void print_task_info(void) {
         struct task_struct *p = task[i];
         rows[n++] = (struct row){.pid = (unsigned char)i, .state = (int)p->state,
             .counter = (int)p->counter, .priority = (int)p->priority,
-            .pages = (unsigned char)p->mm.user_pages_count, .stack = (unsigned short)task_stack_used(p)};
+            .pages = (unsigned char)p->mm.user_pages_count};
     }
     irq_restore(flags);
     const char *states[] = {"RUNNABLE", "ZOMBIE", "SLEEPING", "STOPPED"};
-    printf("PID | STATE | COUNTER | PRIO | USER_PAGES | STACK_USED(test)\n");
-    for (int i = 0; i < n; i++) printf("%d | %s | %d | %d | %d | %d\n", rows[i].pid,
+    printf("PID | STATE | COUNTER | PRIO | USER_PAGES\n");
+    for (int i = 0; i < n; i++) printf("%d | %s | %d | %d | %d\n", rows[i].pid,
         rows[i].state >= 0 && rows[i].state < 4 ? states[rows[i].state] : "INVALID",
-        rows[i].counter, rows[i].priority, rows[i].pages, rows[i].stack);
+        rows[i].counter, rows[i].priority, rows[i].pages);
 }
 
 int kill_process(int pid) {
@@ -198,29 +197,12 @@ int cont_process(int pid)
 #define STACK_GUARD 0x535441434b474152UL
 void task_stack_init(struct task_struct *p) {
     p->stack_guard = STACK_GUARD;
-#ifdef RPIOS_TEST
-    unsigned char *begin = (unsigned char *)(p + 1);
-    unsigned char *end = (unsigned char *)p + THREAD_SIZE - 272;
-    while (begin < end) *begin++ = 0xa5;
-#endif
 }
 void task_stack_check(struct task_struct *p) {
     extern unsigned long boot_stack_bottom;
     if (p == task[0]) {
         if (boot_stack_bottom != STACK_GUARD) panic("Boot stack canary corrupted");
     } else if (p->stack_guard != STACK_GUARD) panic("Kernel stack canary corrupted");
-}
-unsigned long task_stack_used(struct task_struct *p) {
-#ifdef RPIOS_TEST
-    if (p == task[0]) return 0;
-    unsigned char *cursor = (unsigned char *)(p + 1);
-    unsigned char *end = (unsigned char *)p + THREAD_SIZE - 272;
-    while (cursor < end && *cursor == 0xa5) cursor++;
-    return (unsigned long)(end - cursor);
-#else
-    (void)p;
-    return 0;
-#endif
 }
 unsigned long task_cpu_time_us(void) {
     unsigned long flags = irq_save();

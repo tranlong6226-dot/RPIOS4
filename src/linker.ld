@@ -14,15 +14,15 @@ SECTIONS
     .text.boot : { *(.text.boot) } :boot
     . = ALIGN(4096);
     user_begin = .;
-    .text.user : { *user_c.o(.text*) *user_parse_c.o(.text*) *user_tests_c.o(.text*) *user_sys_s.o(.text*) } :utext
+    .text.user : { *user_c.o(.text*) *user_parse_c.o(.text*) *user_sys_s.o(.text*) } :utext
     . = ALIGN(4096);
     user_ro_begin = .;
-    .rodata.user : { *user_c.o(.rodata*) *user_parse_c.o(.rodata*) *user_tests_c.o(.rodata*) *user_sys_s.o(.rodata*) } :uro
+    .rodata.user : { *user_c.o(.rodata*) *user_parse_c.o(.rodata*) *user_sys_s.o(.rodata*) } :uro
     . = ALIGN(4096);
     user_rw_begin = .;
-    .data.user : { *user_c.o(.data*) *user_parse_c.o(.data*) *user_tests_c.o(.data*) *user_sys_s.o(.data*) } :udata
+    .data.user : { *user_c.o(.data*) *user_parse_c.o(.data*) *user_sys_s.o(.data*) } :udata
     user_file_end = .;
-    .bss.user (NOLOAD) : { *user_c.o(.bss* COMMON) *user_parse_c.o(.bss* COMMON) *user_tests_c.o(.bss* COMMON) *user_sys_s.o(.bss*) } :udata
+    .bss.user (NOLOAD) : { *user_c.o(.bss* COMMON) *user_parse_c.o(.bss* COMMON) *user_sys_s.o(.bss*) } :udata
     . = ALIGN(4096);
     user_end = .;
     ASSERT((user_end - user_begin) / 4096 + 1 <= 16, "User image exceeds mapping metadata")

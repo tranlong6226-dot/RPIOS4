@@ -47,7 +47,6 @@
         unsigned long phys_addr;
         unsigned long virt_addr;
         unsigned long permissions;
-        unsigned int generation;
     };
 
     struct mm_struct {
@@ -56,7 +55,6 @@
         struct user_page user_pages[MAX_PROCESS_PAGES];
         int kernel_pages_count;
         unsigned long kernel_pages[MAX_PROCESS_PAGES];
-        unsigned int kernel_generations[MAX_PROCESS_PAGES];
         unsigned long stack_start, stack_end;
     };
 
@@ -71,7 +69,6 @@
         unsigned long wake_time_ms;
         unsigned long cpu_time_us, run_start_us;
         unsigned long stack_guard;
-        unsigned int page_generation;
         unsigned int sync_refs;
         unsigned int wait_granted;
     };
@@ -97,7 +94,6 @@
     unsigned long task_cpu_time_us(void);
     void task_stack_init(struct task_struct *p);
     void task_stack_check(struct task_struct *p);
-    unsigned long task_stack_used(struct task_struct *p);
 
     #define INIT_TASK \
     { .priority = 1, .flags = PF_KTHREAD }

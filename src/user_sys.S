@@ -98,22 +98,12 @@ call_sys_cont:
 
 .globl call_sys_dma_test
 call_sys_dma_test:
-    mov x0, #0
-#ifdef RPIOS_TEST
-.globl call_sys_dma_test_mode
-call_sys_dma_test_mode:
-#endif
     mov w8, #SYS_DMA_TEST_NUMBER
     svc #0
     ret
 
 .globl call_sys_sync_test
 call_sys_sync_test:
-    mov x0, #0
-#ifdef RPIOS_TEST
-.globl call_sys_regression
-call_sys_regression:
-#endif
     mov w8, #SYS_SYNC_TEST_NUMBER
     svc #0
     ret

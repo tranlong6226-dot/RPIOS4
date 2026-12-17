@@ -2,7 +2,6 @@
 #include "mm.h"
 #include "sche.h"
 #include "printf.h"
-#include "panic.h"
 
 static struct ramfs_file files[RAMFS_MAX_FILES];
 
@@ -31,8 +30,6 @@ static int create_locked(const char *name) {
     if (!page) return -4;
     struct ramfs_file *f = &files[slot];
     f->data = (char *)(page + VA_START);
-    memory_set_owner(page, 0);
-    f->generation = memory_page_generation(page);
     f->size = 0;
     int i;
     for (i = 0; name[i]; i++) f->name[i] = name[i];
@@ -103,9 +100,8 @@ int ramfs_delete(const char *name) {
     int idx = find_file(name);
     if (idx < 0) { preempt_enable(); return -1; }
     unsigned long page = (unsigned long)files[idx].data;
-    unsigned int generation = files[idx].generation;
     memset(&files[idx], 0, sizeof(files[idx]));
-    if (memory_free_owned(page, generation, 0)) panic("Stale RamFS page");
+    free_page(page);
     preempt_enable();
     return 0;
 }

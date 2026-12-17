@@ -54,8 +54,6 @@ int copy_process(unsigned long clone_flags, unsigned long fn, unsigned long arg,
     }
 
     task_stack_init(p);
-    p->page_generation = memory_page_generation((unsigned long)p);
-    memory_set_owner((unsigned long)p, p);
     p->flags = clone_flags;
     p->priority = current->priority;
     p->state = TASK_RUNNING;

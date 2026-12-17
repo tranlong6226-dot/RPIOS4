@@ -14,8 +14,3 @@ struct timer_regs {
 };
 
 #define REGS_TIMER ((struct timer_regs *)(PBASE + 0x00003000))
-#ifdef HOST_TEST
-extern struct timer_regs host_timer_regs;
-#undef REGS_TIMER
-#define REGS_TIMER (&host_timer_regs)
-#endif

@@ -5,7 +5,6 @@
 #define RAMFS_MAX_SIZE  4096
 
 struct ramfs_file {
-    unsigned int generation;
     char name[RAMFS_MAX_NAME];
     char *data;     // Địa chỉ ảo Kernel (VA_START + physical_page)
     int size;       // Số byte dữ liệu hiện có

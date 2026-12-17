@@ -2,9 +2,7 @@
 
 
 
-#ifndef VA_START
 #define VA_START            0xffff000000000000UL
-#endif
 
 #define PHYS_MEMORY_SIZE    0x100000000
 
@@ -54,14 +52,6 @@ int do_mem_abort(unsigned long addr, unsigned long esr);
 int copy_virt_memory(struct task_struct *dst);
 void print_mem_info(void);
 void memory_init(unsigned long base, unsigned long size);
-unsigned long memory_used_pages(void);
-unsigned int memory_page_generation(unsigned long page);
-int memory_free_checked(unsigned long page, unsigned int generation);
-void memory_set_owner(unsigned long page, const struct task_struct *owner);
-int memory_free_owned(unsigned long page, unsigned int generation, const struct task_struct *owner);
-#ifdef RPIOS_TEST
-void memory_fail_after(long count);
-#endif
 
 
 

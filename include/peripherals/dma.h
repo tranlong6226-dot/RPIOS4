@@ -45,11 +45,3 @@ struct dma_channel_regs {
     unsigned int transfer_info, source_ad, dest_ad, txfr_len, stride, nextconbk, debug;
 };
 _Static_assert(__builtin_offsetof(struct dma_channel_regs, debug) == 0x20, "DMA debug offset");
-#ifdef HOST_TEST
-extern volatile struct dma_channel_regs host_dma_regs;
-extern volatile unsigned int host_dma_enable;
-#undef DMA_CHANNEL_REGS
-#undef DMA_ENABLE_REG
-#define DMA_CHANNEL_REGS(ch) (&host_dma_regs)
-#define DMA_ENABLE_REG host_dma_enable
-#endif

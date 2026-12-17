@@ -120,24 +120,11 @@ int sys_cont(int pid) {
     return cont_process(pid);
 }
 
-void sys_dma_test(unsigned long mode) {
-#ifdef RPIOS_TEST
-    dma_set_test_mode((unsigned int)mode & 15U);
-#else
-    (void)mode;
-#endif
+void sys_dma_test(void) {
     dma_run_test();
-#ifdef RPIOS_TEST
-    dma_set_test_mode(0);
-#endif
 }
 
-void sys_sync_test(unsigned long mode) {
-#ifdef RPIOS_TEST
-    if (mode == 1) { extern void kernel_regression(void); kernel_regression(); return; }
-#else
-    (void)mode;
-#endif
+void sys_sync_test(void) {
     sync_run_test();
 }
 

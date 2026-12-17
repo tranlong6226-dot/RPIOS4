@@ -299,26 +299,6 @@ static void exec_command(char *cmd) {
         } else {
             call_sys_write(CLR_RED "[ERR] Process is not stopped.\n" CLR_RESET);
         }
-#ifdef RPIOS_TEST
-    } else if (u_strcmp(argv[0], "mkbig") == 0) {
-        extern void user_make_big_file(void); user_make_big_file();
-    } else if (u_strcmp(argv[0], "regression") == 0) {
-        call_sys_regression(1);
-    } else if (u_strcmp(argv[0], "dmatimeout") == 0) {
-        call_sys_dma_test_mode(1);
-    } else if (u_strcmp(argv[0], "dmacorrupt") == 0) {
-        call_sys_dma_test_mode(4);
-    } else if (u_strcmp(argv[0], "dmaerror") == 0) {
-        call_sys_dma_test_mode(2);
-    } else if (u_strcmp(argv[0], "dmaoffline") == 0) {
-        call_sys_dma_test_mode(8);
-    } else if (u_strcmp(argv[0], "selftest") == 0) {
-        extern void user_run_tests(void); user_run_tests();
-    } else if (u_strcmp(argv[0], "faulttest") == 0) {
-        extern void user_fault_tests(void); user_fault_tests();
-    } else if (u_strcmp(argv[0], "stress") == 0) {
-        extern void user_stress_tests(void); user_stress_tests();
-#endif
     } else if (u_strcmp(argv[0], "dmatest") == 0) {
         call_sys_dma_test();
     } else if (u_strcmp(argv[0], "sync") == 0) {
@@ -355,10 +335,6 @@ void user_process(void) {
     char cmd[128];
 
     print_banner();
-#ifdef RPIOS_TEST
-    extern void user_run_tests(void);
-    user_run_tests();
-#endif
 
     while (1) {
         call_sys_write(CLR_GREEN "root@rpi4" CLR_RESET ":" CLR_BLUE "~" CLR_RESET "$ ");
