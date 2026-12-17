@@ -47,11 +47,11 @@ void enable_interrupt_controller() {
         REGS_IRQ->irq0_disable_0 = ~0U;
         REGS_IRQ->irq0_disable_1 = ~0U;
         REGS_IRQ->irq0_disable_2 = 0xffffU;
-        REGS_IRQ->irq0_enable_0 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ;
+        REGS_IRQ->irq0_enable_0 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ | AUX_IRQ;
     #endif
 
     #if RPI_VERSION == 3
-        REGS_IRQ->irq0_enable_1 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ;
+        REGS_IRQ->irq0_enable_1 = SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | DMA5_IRQ | AUX_IRQ;
     #endif
 }
 
@@ -66,7 +66,7 @@ void handle_irq() {
     irq = REGS_IRQ->irq0_pending_1;
 #endif
 
-    const u32 known = DMA5_IRQ | SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3;
+    const u32 known = DMA5_IRQ | SYS_TIMER_IRQ_1 | SYS_TIMER_IRQ_3 | AUX_IRQ;
     static u32 unknown_seen[3];
 #if RPI_VERSION == 4
     u32 extra[3] = {irq & ~known, REGS_IRQ->irq0_pending_1, REGS_IRQ->irq0_pending_2 & 0xffffU};
@@ -85,6 +85,7 @@ void handle_irq() {
         unknown_seen[i] |= extra[i];
         if (fresh) printf("Masked unknown IRQ bank %d: %x\n", i, fresh);
     }
+    if (irq & AUX_IRQ) uart_handle_irq();
     if (irq & DMA5_IRQ) handle_dma_irq();
     if (irq & SYS_TIMER_IRQ_3) handle_timer_3();
     if (irq & SYS_TIMER_IRQ_1) handle_timer_1();

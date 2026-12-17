@@ -16,6 +16,7 @@ static void enqueue(wait_queue_t *q) {
     current->sync_refs++;
     current->wait_granted = 0;
     current->wake_time_ms = ~0UL;
+    current->sleep_reason = SLEEP_SYNC;
     current->state = TASK_SLEEPING;
 }
 static struct task_struct *grant(wait_queue_t *q) {
@@ -27,6 +28,7 @@ static struct task_struct *grant(wait_queue_t *q) {
     if (!p || p->state != TASK_SLEEPING || !p->sync_refs) panic("Invalid waiter");
     p->wait_granted = 1;
     p->wake_time_ms = 0;
+    p->sleep_reason = SLEEP_NONE;
     p->state = TASK_RUNNING;
     return p;
 }

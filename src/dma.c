@@ -140,8 +140,9 @@ void handle_dma_irq(void) {
     request_active = 0;
     if (dma_wait_task->state == TASK_SLEEPING) {
         dma_wait_task->wake_time_ms = 0;
+        dma_wait_task->sleep_reason = SLEEP_NONE;
         dma_wait_task->state = TASK_RUNNING;
-    }
+  }
 }
 
 static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
@@ -176,6 +177,7 @@ static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
     dma_irq_status = 0;
     dma_wait_task = current;
     current->wake_time_ms = timer_get_uptime_ms() + 2000UL;
+    current->sleep_reason = SLEEP_DMA;
     current->state = TASK_SLEEPING;
 
     acknowledge(regs, read_cs(regs));
@@ -197,6 +199,7 @@ static int dma_mem_copy(void *dst, const void *src, unsigned int len) {
              !(dma_irq_status & (DMA_CS_ERROR | DMA_CS_ACTIVE));
     request_active = 0;
     dma_wait_task = 0;
+    current->sleep_reason = SLEEP_NONE;
     current->state = TASK_RUNNING;
     current->wake_time_ms = 0;
     if (!ok) dma_reset_channel(regs);

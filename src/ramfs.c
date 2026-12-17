@@ -110,16 +110,22 @@ int ramfs_delete(const char *name) {
     return 0;
 }
 void ramfs_ls(void) {
-    /* 1152-byte snapshot fits the checked kernel stack budget. */
-    struct { char name[RAMFS_MAX_NAME]; int size; } snapshot[RAMFS_MAX_FILES];
-    preempt_disable();
     int count = 0;
-    for (int i = 0; i < RAMFS_MAX_FILES; i++) if (files[i].used) {
-        memcpy(snapshot[count].name, files[i].name, RAMFS_MAX_NAME);
-        snapshot[count++].size = files[i].size;
+    printf("\033[1mNAME                            | SIZE (bytes)\033[0m\n");
+    printf("--------------------------------+-------------\n");
+    for (int i = 0; i < RAMFS_MAX_FILES; i++) {
+        if (files[i].used) {
+            int len = 0;
+            while (files[i].name[len]) len++;
+            printf("\033[1;36m%s\033[0m", files[i].name);
+            for (int j = len; j < 31; j++) {
+                printf(" ");
+            }
+            printf(" | %12u\n", (unsigned int)files[i].size);
+            count++;
+        }
     }
-    preempt_enable();
-    printf("NAME | SIZE (bytes)\n");
-    for (int i = 0; i < count; i++) printf("%s | %d\n", snapshot[i].name, snapshot[i].size);
-    if (!count) printf("(empty)\n");
+    if (count == 0) {
+        printf("(empty)\n");
+    }
 }

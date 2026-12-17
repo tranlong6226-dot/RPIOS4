@@ -27,6 +27,14 @@
     extern struct task_struct *task[NR_TASKS];
     extern int nr_tasks;
 
+    enum task_sleep_reason {
+        SLEEP_NONE  = 0,
+        SLEEP_TIMER = 1,   // Ngủ do gọi sys_sleep() -> ĐƯỢC PHÉP stop/cont
+        SLEEP_SYNC  = 2,   // Ngủ trong hàng đợi Mutex/Semaphore -> CẤM stop
+        SLEEP_DMA   = 3,   // Ngủ chờ ngắt DMA IRQ 21 -> CẤM stop
+        SLEEP_IO    = 4    // Ngủ chờ phím UART RX (dùng ở Phần 1B) -> CẤM stop
+    };
+
     struct cpu_context {
         unsigned long x19;
         unsigned long x20;
@@ -74,6 +82,9 @@
         unsigned int page_generation;
         unsigned int sync_refs;
         unsigned int wait_granted;
+        int sleep_reason;
+        unsigned long remaining_sleep_ms;
+        
     };
 
     extern void sched_init(void);

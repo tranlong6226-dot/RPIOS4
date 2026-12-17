@@ -60,6 +60,8 @@ int copy_process(unsigned long clone_flags, unsigned long fn, unsigned long arg,
     p->priority = current->priority;
     p->state = TASK_RUNNING;
     p->wake_time_ms = 0;
+    p->sleep_reason = SLEEP_NONE;
+    p->remaining_sleep_ms = 0;
     p->counter = p->priority;
     p->preempt_count = 1;
 

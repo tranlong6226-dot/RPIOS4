@@ -4,7 +4,7 @@
 #include "peripherals/uart_aux.h"
 #include "sche.h"
 
-const u32 interval_1 = 200000;
+const u32 interval_1 = 10000;
 u32 cur_val_1 = 0;
 
 const u32 interval_3 = CLOCKHZ / 4;
